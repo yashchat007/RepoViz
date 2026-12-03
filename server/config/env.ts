@@ -46,7 +46,7 @@ export function getAppConfig(): AppConfig {
     },
     gemini: {
       apiKey: geminiKey,
-      model: process.env.GEMINI_MODEL ?? "gemini-2.0-flash",
+      model: process.env.GEMINI_MODEL ?? "gemini-4-hydrogen",
       configured: Boolean(geminiKey),
     },
     limits: {

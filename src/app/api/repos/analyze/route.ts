@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { analyzeRepository } from "@server/pipeline/analyze-repo";
-import { GitHubRateLimitError, GitHubApiError } from "@server/github";
+import { formatAnalyzeStreamError } from "@server/lib/analyze-stream-error";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -33,27 +33,9 @@ export async function POST(request: Request) {
           write(event);
         }
       } catch (e) {
-        if (e instanceof GitHubRateLimitError) {
-          write({
-            type: "error",
-            code: "GITHUB_RATE_LIMIT",
-            message: e.message,
-            details: e.rateLimit,
-          });
-        } else if (e instanceof GitHubApiError) {
-          write({
-            type: "error",
-            code: e.code,
-            message: e.message,
-            details: e.rateLimit,
-          });
-        } else {
-          write({
-            type: "error",
-            code: "ANALYZE_FAILED",
-            message: e instanceof Error ? e.message : "Analysis failed",
-          });
-        }
+        console.error("[repoviz] /api/repos/analyze pipeline error", e);
+        const payload = formatAnalyzeStreamError(e);
+        write(payload);
       }
 
       controller.close();

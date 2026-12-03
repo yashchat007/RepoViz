@@ -11,6 +11,8 @@ import type {
 } from "@shared/pipeline";
 import type { ClassGraph, FileGraph } from "@shared/types";
 
+import { ensureNonEmptyMessage } from "@/lib/analyze-client-errors";
+
 export const DEFAULT_REPO_URL = "https://github.com/yashchat007/graphite";
 
 export type AnalysisPhase =
@@ -55,18 +57,13 @@ async function readAnalyzeErrorBody(response: Response): Promise<AnalyzeApiError
         message?: string;
         code?: string;
       };
-      if (data.type === "error" && data.message) {
-        return {
-          type: "error",
-          code: data.code ?? `HTTP_${response.status}`,
-          message: data.message,
-          details: data.details,
-        };
-      }
+      const code = data.code ?? `HTTP_${response.status}`;
+      const fallback = `Analyze request failed (${response.status})`;
       return {
         type: "error",
-        code: data.code ?? `HTTP_${response.status}`,
-        message: data.message ?? `Analyze request failed (${response.status})`,
+        code,
+        message: ensureNonEmptyMessage(data.message, fallback),
+        details: data.details,
       };
     } catch {
       /* fall through */

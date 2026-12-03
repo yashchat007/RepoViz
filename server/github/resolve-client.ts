@@ -1,6 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
+import { isClerkAPIResponseError } from "@clerk/backend/errors";
 
 import { missingKeyMessage } from "@server/config";
+import { clerkApiErrorMessage } from "@server/lib/analyze-stream-error";
 
 import { createGitHubClient } from "./client";
 import { getGitHubAccessTokenForUser } from "./auth";
@@ -29,6 +31,15 @@ export async function resolveGitHubClientForRequest(): Promise<ResolvedGitHubCli
     } catch (e) {
       if (e instanceof GitHubAuthError) {
         warnings.push(missingKeyMessage("GITHUB_OAUTH"));
+      } else if (isClerkAPIResponseError(e)) {
+        console.error("[repoviz] Clerk getUserOauthAccessToken (oauth_github) failed", {
+          status: e.status,
+          clerkTraceId: e.clerkTraceId,
+          errors: e.errors,
+        });
+        warnings.push(
+          `GitHub OAuth token unavailable (${clerkApiErrorMessage(e)}). Using unauthenticated GitHub API (60 requests/hour).`,
+        );
       } else {
         throw e;
       }

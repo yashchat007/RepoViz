@@ -164,6 +164,7 @@ export async function* analyzeRepository(
           await persistCache(r.path, r.contentSha, analysis);
         }
       } catch (e) {
+        console.error("[repoviz] Gemini batch failed", e);
         warnings.push(
           `Gemini failed for a batch: ${e instanceof Error ? e.message : "unknown"}. Using mock summaries for that batch.`,
         );

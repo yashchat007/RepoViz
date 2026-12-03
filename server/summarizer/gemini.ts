@@ -27,7 +27,10 @@ async function geminiGenerateJson(
   prompt: string,
   config: SummarizerConfig,
 ): Promise<unknown> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model ?? "gemini-2.0-flash")}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+  if (!config.model?.trim()) {
+    throw new SummarizerConfigError("GEMINI_MODEL is not configured");
+  }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
 
   const response = await fetch(url, {
     method: "POST",

@@ -2,6 +2,14 @@ import type { AnalyzeApiError } from "@shared/pipeline";
 
 const isDev = process.env.NODE_ENV === "development";
 
+export function ensureNonEmptyMessage(
+  message: unknown,
+  fallback: string,
+): string {
+  const trimmed = typeof message === "string" ? message.trim() : "";
+  return trimmed || fallback;
+}
+
 export function humanizeAnalyzeError(error: AnalyzeApiError): {
   title: string;
   message: string;
@@ -52,6 +60,14 @@ export function humanizeAnalyzeError(error: AnalyzeApiError): {
         code,
         message: rawMessage,
         hint: "The server stopped before returning a result. Try again in a moment.",
+        detail,
+      };
+    case "CLERK_API":
+      return {
+        title: "Clerk configuration error",
+        code,
+        message: rawMessage,
+        hint: "Check GitHub OAuth in the Clerk dashboard and try again.",
         detail,
       };
     case "INVALID_RESPONSE":
