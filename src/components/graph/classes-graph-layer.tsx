@@ -1,41 +1,39 @@
 "use client";
 
 import {
-  Background,
-  Controls,
   type Edge,
   type Node,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import type { ClassGraph } from "@shared/types";
 
+import { VerbEdge } from "./edges/verb-edge";
+import { ClassNode } from "./nodes/class-node";
+
+const nodeTypes = { class: ClassNode };
+const edgeTypes = { verb: VerbEdge };
+
 interface ClassesGraphLayerProps {
   graph: ClassGraph;
+  visible: boolean;
 }
 
-export function ClassesGraphLayer({ graph }: ClassesGraphLayerProps) {
+function ClassesGraphInner({ graph }: Pick<ClassesGraphLayerProps, "graph">) {
+  const { fitView } = useReactFlow();
+
   const nodes: Node[] = useMemo(
     () =>
       graph.nodes.map((n, index) => ({
         id: n.id,
-        position: { x: index * 240, y: 40 },
+        type: "class",
+        position: { x: 60 + index * 260, y: 24 },
         data: {
-          label: (
-            <div className="text-xs max-w-[200px]">
-              <span className="font-semibold text-sky-400 block">{n.name}</span>
-              <span className="text-zinc-400">{n.description}</span>
-            </div>
-          ),
-        },
-        style: {
-          background: "#18181b",
-          border: "1px solid #3f3f46",
-          borderRadius: 8,
-          padding: 10,
-          width: 220,
+          name: n.name,
+          description: n.description,
         },
       })),
     [graph.nodes],
@@ -47,24 +45,49 @@ export function ClassesGraphLayer({ graph }: ClassesGraphLayerProps) {
         id: e.id,
         source: e.source,
         target: e.target,
+        type: "verb",
         label: e.label ?? "calls",
-        style: { stroke: "#52525b" },
-        labelStyle: { fill: "#a1a1aa", fontSize: 10 },
       })),
     [graph.edges],
   );
 
+  useEffect(() => {
+    const t = setTimeout(() => fitView({ padding: 0.25 }), 50);
+    return () => clearTimeout(t);
+  }, [fitView, nodes.length, graph.filePath]);
+
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col">
-      <p className="px-4 py-2 text-xs text-zinc-500 border-b border-zinc-800 font-mono">
-        {graph.filePath}
-      </p>
-      <div className="flex-1">
-        <ReactFlow nodes={nodes} edges={edges} fitView>
-          <Background color="#27272a" gap={16} />
-          <Controls />
-        </ReactFlow>
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      fitView
+      proOptions={{ hideAttribution: true }}
+      className="repoviz-flow bg-transparent"
+    >
+      <div className="absolute left-3 top-2 z-10 text-[11px] font-semibold uppercase tracking-wide text-text-muted pointer-events-none">
+        Layer 2 · Classes —{" "}
+        <span className="font-mono normal-case font-normal">{graph.filePath}</span>
       </div>
+    </ReactFlow>
+  );
+}
+
+export function ClassesGraphLayer({ graph, visible }: ClassesGraphLayerProps) {
+  if (!visible) {
+    return (
+      <div className="flex-[42] min-h-[160px] flex items-center justify-center text-xs text-text-muted">
+        Select a file to open its class diagram below.
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex-[42] min-h-[200px]">
+      <ReactFlowProvider>
+        <ClassesGraphInner graph={graph} />
+      </ReactFlowProvider>
     </div>
   );
 }

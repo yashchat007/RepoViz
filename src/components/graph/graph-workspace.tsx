@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { ClassGraph, FileGraph } from "@shared/types";
+
+import { BottomHud } from "@/components/layout/bottom-hud";
+import { FileTree } from "@/components/layout/file-tree";
+import { InspectorPanel } from "@/components/layout/inspector-panel";
+import { TopBar } from "@/components/layout/top-bar";
 
 import { ClassesGraphLayer } from "./classes-graph-layer";
 import { FilesGraphLayer } from "./files-graph-layer";
@@ -13,7 +18,7 @@ const PLACEHOLDER_FILE_GRAPH: FileGraph = {
     {
       id: "src/app/page.tsx",
       path: "src/app/page.tsx",
-      summary: "Landing page and sign-in entry.",
+      summary: "Landing page, ivory canvas, and peach sign-in.",
     },
     {
       id: "src/middleware.ts",
@@ -25,6 +30,11 @@ const PLACEHOLDER_FILE_GRAPH: FileGraph = {
       path: "server/github/client.ts",
       summary: "Typed GitHub REST client with rate-limit metadata.",
     },
+    {
+      id: "src/components/graph/graph-workspace.tsx",
+      path: "src/components/graph/graph-workspace.tsx",
+      summary: "Workspace shell: tree, dual graph layers, inspector, HUD.",
+    },
   ],
   edges: [
     {
@@ -35,42 +45,96 @@ const PLACEHOLDER_FILE_GRAPH: FileGraph = {
     },
     {
       id: "e2",
-      source: "src/app/page.tsx",
+      source: "src/components/graph/graph-workspace.tsx",
       target: "server/github/client.ts",
       verb: "fetches",
+    },
+    {
+      id: "e3",
+      source: "src/components/graph/graph-workspace.tsx",
+      target: "src/app/page.tsx",
+      verb: "renders",
     },
   ],
 };
 
-const PLACEHOLDER_CLASS_GRAPH: ClassGraph = {
-  filePath: "server/github/client.ts",
+const PLACEHOLDER_CLASS_GRAPHS: Record<string, ClassGraph> = {
+  "server/github/client.ts": {
+    filePath: "server/github/client.ts",
+    nodes: [
+      {
+        id: "GitHubClient",
+        name: "GitHubClient",
+        description: "Wraps GitHub REST with typed errors and rate limits.",
+        filePath: "server/github/client.ts",
+      },
+      {
+        id: "GitHubApiError",
+        name: "GitHubApiError",
+        description: "Structured API failure with status and rate metadata.",
+        filePath: "server/github/errors.ts",
+      },
+    ],
+    edges: [
+      {
+        id: "c1",
+        source: "GitHubClient",
+        target: "GitHubApiError",
+        label: "throws",
+      },
+    ],
+  },
+};
+
+const DEFAULT_CLASS_GRAPH: ClassGraph = {
+  filePath: "selected-file.ts",
   nodes: [
     {
-      id: "GitHubClient",
-      name: "GitHubClient",
-      description: "Wraps GitHub REST calls with typed errors.",
-      filePath: "server/github/client.ts",
+      id: "Placeholder",
+      name: "Placeholder",
+      description: "Class extraction stub — tree-sitter / Gemini in Phase 2.",
+      filePath: "",
     },
   ],
   edges: [],
 };
 
-type Layer = "files" | "classes";
-
 export function GraphWorkspace() {
-  const [layer, setLayer] = useState<Layer>("files");
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const treeEntries = useMemo(
+    () =>
+      PLACEHOLDER_FILE_GRAPH.nodes.map((n) => ({
+        path: n.path,
+        summary: n.summary,
+      })),
+    [],
+  );
+
+  const selectedNode = PLACEHOLDER_FILE_GRAPH.nodes.find(
+    (n) => n.path === selectedPath,
+  );
+
+  const outgoingVerbs = selectedPath
+    ? PLACEHOLDER_FILE_GRAPH.edges
+        .filter((e) => e.source === selectedPath)
+        .map((e) => e.verb)
+    : [];
+
+  const classGraph =
+    (selectedPath && PLACEHOLDER_CLASS_GRAPHS[selectedPath]) ||
+    (selectedPath
+      ? { ...DEFAULT_CLASS_GRAPH, filePath: selectedPath }
+      : DEFAULT_CLASS_GRAPH);
 
   const handleFileSelect = useCallback(async (filePath: string) => {
     setLoadingDetail(true);
     setError(null);
     try {
-      // TODO: Load class graph from API + parser/summarizer pipeline
-      await new Promise((r) => setTimeout(r, 400));
-      setSelectedFile(filePath);
-      setLayer("classes");
+      await new Promise((r) => setTimeout(r, 280));
+      setSelectedPath(filePath);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load class graph");
     } finally {
@@ -78,58 +142,61 @@ export function GraphWorkspace() {
     }
   }, []);
 
-  const handleBackToFiles = useCallback(() => {
-    setLayer("files");
-    setSelectedFile(null);
-    setError(null);
-  }, []);
-
   if (error) {
-    return <GraphErrorState message={error} onRetry={() => setError(null)} />;
+    return (
+      <div className="repoviz-canvas min-h-screen flex flex-col">
+        <TopBar />
+        <GraphErrorState message={error} onRetry={() => setError(null)} />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-zinc-800 px-4 py-3 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-sm font-semibold">Graph workspace</h1>
-          <p className="text-xs text-zinc-500">
-            Layer 1: files · Layer 2: classes (placeholder data)
-          </p>
-        </div>
-        {layer === "classes" && (
-          <button
-            type="button"
-            onClick={handleBackToFiles}
-            className="text-xs rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-900"
-          >
-            ← Back to files
-          </button>
-        )}
-      </header>
+    <div className="repoviz-canvas min-h-screen flex flex-col">
+      <TopBar variant="workspace" />
 
-      <div className="flex-1 min-h-[70vh]">
-        {layer === "files" && (
+      <div className="flex flex-1 min-h-0 w-full">
+        <div className="hidden lg:flex w-[250px] shrink-0 flex-col min-h-0 py-2">
+          <FileTree
+            entries={treeEntries}
+            selectedPath={selectedPath}
+            onSelect={handleFileSelect}
+          />
+        </div>
+
+        <main className="flex flex-col flex-1 min-h-0 min-w-0 repoviz-frosted mx-2 my-2 rounded-panel overflow-hidden">
           <FilesGraphLayer
             graph={PLACEHOLDER_FILE_GRAPH}
+            selectedPath={selectedPath}
             onSelectFile={handleFileSelect}
           />
-        )}
-        {layer === "classes" && (
-          <>
-            {loadingDetail ? (
-              <p className="p-6 text-sm text-zinc-400">Loading class diagram…</p>
-            ) : (
-              <ClassesGraphLayer
-                graph={{
-                  ...PLACEHOLDER_CLASS_GRAPH,
-                  filePath: selectedFile ?? PLACEHOLDER_CLASS_GRAPH.filePath,
-                }}
-              />
-            )}
-          </>
-        )}
+          <ClassesGraphLayer
+            graph={classGraph}
+            visible={Boolean(selectedPath)}
+          />
+        </main>
+
+        <div className="hidden md:flex w-[300px] shrink-0 flex-col min-h-0 py-2">
+          <InspectorPanel
+            title={selectedNode ? "File" : "Selection"}
+            path={selectedPath ?? undefined}
+            summary={selectedNode?.summary}
+            layer={selectedPath ? "classes" : "files"}
+            verbs={outgoingVerbs}
+            loading={loadingDetail}
+          />
+        </div>
       </div>
+
+      <BottomHud
+        layerLabel={
+          selectedPath
+            ? "Layer 1 over Layer 2"
+            : "Layer 1 · Files"
+        }
+        fileCount={PLACEHOLDER_FILE_GRAPH.nodes.length}
+        classCount={classGraph.nodes.length}
+      />
     </div>
   );
 }

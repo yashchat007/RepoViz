@@ -6,6 +6,10 @@
 
 This applies to Cloud Agents, local Cursor agents, and any automated coding workflow.
 
+## UI
+
+**All UI work must follow `DESIGN.md` exactly** (tokens, layout regions, and peach accent rules). Approved reference: `docs/design/approved-ivory-sand.jpg`.
+
 ## Product standards
 
 - Typed interfaces, explicit error types, and loading/error UI states

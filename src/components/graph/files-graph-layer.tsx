@@ -1,52 +1,50 @@
 "use client";
 
 import {
-  Background,
-  Controls,
   type Edge,
   type Node,
   ReactFlow,
-  MiniMap,
+  ReactFlowProvider,
+  useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import type { FileGraph } from "@shared/types";
 
+import { VerbEdge } from "./edges/verb-edge";
+import { FileNode } from "./nodes/file-node";
+
+const nodeTypes = { file: FileNode };
+const edgeTypes = { verb: VerbEdge };
+
 interface FilesGraphLayerProps {
   graph: FileGraph;
+  selectedPath: string | null;
   onSelectFile: (path: string) => void;
 }
 
-export function FilesGraphLayer({ graph, onSelectFile }: FilesGraphLayerProps) {
+function FilesGraphInner({
+  graph,
+  selectedPath,
+  onSelectFile,
+}: FilesGraphLayerProps) {
+  const { fitView } = useReactFlow();
+
   const nodes: Node[] = useMemo(
     () =>
       graph.nodes.map((n, index) => ({
         id: n.id,
-        position: { x: (index % 3) * 220, y: Math.floor(index / 3) * 120 },
+        type: "file",
+        position: { x: 80 + (index % 3) * 240, y: 40 + Math.floor(index / 3) * 130 },
         data: {
-          label: (
-            <button
-              type="button"
-              className="text-left text-xs max-w-[180px]"
-              onClick={() => onSelectFile(n.path)}
-            >
-              <span className="font-mono text-emerald-400 block truncate">
-                {n.path}
-              </span>
-              <span className="text-zinc-400 line-clamp-2">{n.summary}</span>
-            </button>
-          ),
-        },
-        style: {
-          background: "#18181b",
-          border: "1px solid #3f3f46",
-          borderRadius: 8,
-          padding: 8,
-          width: 200,
+          path: n.path,
+          summary: n.summary,
+          selected: selectedPath === n.path,
+          onSelect: onSelectFile,
         },
       })),
-    [graph.nodes, onSelectFile],
+    [graph.nodes, onSelectFile, selectedPath],
   );
 
   const edges: Edge[] = useMemo(
@@ -55,23 +53,40 @@ export function FilesGraphLayer({ graph, onSelectFile }: FilesGraphLayerProps) {
         id: e.id,
         source: e.source,
         target: e.target,
+        type: "verb",
         label: e.verb,
-        animated: true,
-        style: { stroke: "#71717a" },
-        labelStyle: { fill: "#a1a1aa", fontSize: 10 },
       })),
     [graph.edges],
   );
 
+  useEffect(() => {
+    const t = setTimeout(() => fitView({ padding: 0.2 }), 50);
+    return () => clearTimeout(t);
+  }, [fitView, nodes.length, selectedPath]);
+
   return (
-    <ReactFlow nodes={nodes} edges={edges} fitView>
-      <Background color="#27272a" gap={16} />
-      <MiniMap
-        nodeColor="#3f3f46"
-        maskColor="rgba(0,0,0,0.6)"
-        className="!bg-zinc-900"
-      />
-      <Controls />
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      fitView
+      proOptions={{ hideAttribution: true }}
+      className="repoviz-flow bg-transparent"
+    >
+      <div className="absolute left-3 top-2 z-10 text-[11px] font-semibold uppercase tracking-wide text-text-muted pointer-events-none">
+        Layer 1 · Files
+      </div>
     </ReactFlow>
+  );
+}
+
+export function FilesGraphLayer(props: FilesGraphLayerProps) {
+  return (
+    <div className="relative flex-[58] min-h-[220px] border-b border-[var(--panel-border)]">
+      <ReactFlowProvider>
+        <FilesGraphInner {...props} />
+      </ReactFlowProvider>
+    </div>
   );
 }
