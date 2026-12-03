@@ -1,0 +1,73 @@
+/** Shared graph and summary types for RepoViz. */
+
+export type FileNodeId = string;
+
+export interface FileGraphNode {
+  id: FileNodeId;
+  path: string;
+  summary: string;
+  language?: string;
+}
+
+export type GraphEdgeVerb =
+  | "imports"
+  | "exports"
+  | "renders"
+  | "fetches"
+  | "authorizes"
+  | "calls"
+  | "extends"
+  | "implements"
+  | (string & {});
+
+export interface FileGraphEdge {
+  id: string;
+  source: FileNodeId;
+  target: FileNodeId;
+  verb: GraphEdgeVerb;
+  label?: string;
+}
+
+export interface FileGraph {
+  nodes: FileGraphNode[];
+  edges: FileGraphEdge[];
+}
+
+export interface ClassGraphNode {
+  id: string;
+  name: string;
+  description: string;
+  filePath: string;
+}
+
+export interface ClassGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+}
+
+export interface ClassGraph {
+  filePath: string;
+  nodes: ClassGraphNode[];
+  edges: ClassGraphEdge[];
+}
+
+export interface FileSummary {
+  path: string;
+  contentSha: string;
+  summary: string;
+  updatedAt: string;
+}
+
+export interface RepoVizErrorPayload {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+export type AsyncState<T> =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "success"; data: T }
+  | { status: "error"; error: RepoVizErrorPayload };
