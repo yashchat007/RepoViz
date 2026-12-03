@@ -1,6 +1,10 @@
 import { getAppConfig } from "@server/config";
 
 import { buildFilePrompt } from "./gemini-prompts";
+import {
+  GEMINI_BATCH_RESPONSE_SCHEMA,
+  GEMINI_MERGE_SUMMARY_SCHEMA,
+} from "./gemini-response-schema";
 import { parseGeminiBatchResponse, type GeminiBatchResponse } from "./schemas";
 import type {
   BatchSummaryRequest,
@@ -9,6 +13,8 @@ import type {
 } from "./types";
 
 const GEMINI_MAX_OVERLOAD_RETRIES = 3;
+const GEMINI_JSON_PARSE_RETRIES = 1;
+const GEMINI_MAX_OUTPUT_TOKENS = 16_384;
 
 export class SummarizerConfigError extends Error {
   constructor(message: string) {
@@ -31,6 +37,13 @@ type GeminiErrorBody = {
     status?: string;
     code?: number;
   };
+};
+
+type GeminiGenerationConfig = {
+  responseMimeType: string;
+  temperature: number;
+  maxOutputTokens: number;
+  responseSchema?: Record<string, unknown>;
 };
 
 export function isGeminiOverloadError(
@@ -64,10 +77,20 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-async function geminiGenerateJson(
+function isJsonParseError(error: unknown): boolean {
+  if (error instanceof SyntaxError) return true;
+  if (error instanceof Error) {
+    const m = error.message.toLowerCase();
+    return m.includes("json") || m.includes("unterminated") || m.includes("unexpected token");
+  }
+  return false;
+}
+
+async function geminiGenerateText(
   prompt: string,
   config: SummarizerConfig,
-): Promise<unknown> {
+  generationConfig: GeminiGenerationConfig,
+): Promise<string> {
   if (!config.model?.trim()) {
     throw new SummarizerConfigError("GEMINI_MODEL is not configured");
   }
@@ -81,10 +104,7 @@ async function geminiGenerateJson(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.25,
-        },
+        generationConfig,
       }),
     });
 
@@ -97,7 +117,7 @@ async function geminiGenerateJson(
       if (!text) {
         throw new Error("Gemini returned empty response");
       }
-      return JSON.parse(text) as unknown;
+      return text;
     }
 
     const message = body.error?.message ?? `Gemini API error (${response.status})`;
@@ -114,6 +134,40 @@ async function geminiGenerateJson(
   throw lastError ?? new Error("Gemini request failed");
 }
 
+async function geminiGenerateJson(
+  prompt: string,
+  config: SummarizerConfig,
+  responseSchema: Record<string, unknown>,
+): Promise<unknown> {
+  const generationConfig: GeminiGenerationConfig = {
+    responseMimeType: "application/json",
+    temperature: 0.25,
+    maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+    responseSchema,
+  };
+
+  let lastError: Error | undefined;
+
+  for (let parseAttempt = 0; parseAttempt <= GEMINI_JSON_PARSE_RETRIES; parseAttempt++) {
+    try {
+      const text = await geminiGenerateText(prompt, config, generationConfig);
+      return JSON.parse(text) as unknown;
+    } catch (e) {
+      lastError = e instanceof Error ? e : new Error(String(e));
+      if (isJsonParseError(e) && parseAttempt < GEMINI_JSON_PARSE_RETRIES) {
+        console.warn("[repoviz] Gemini JSON parse failed; retrying batch", {
+          attempt: parseAttempt + 1,
+          message: lastError.message,
+        });
+        continue;
+      }
+      throw lastError;
+    }
+  }
+
+  throw lastError ?? new Error("Gemini JSON parse failed");
+}
+
 export async function summarizeBatchWithGemini(
   request: BatchSummaryRequest,
   config?: SummarizerConfig,
@@ -124,7 +178,11 @@ export async function summarizeBatchWithGemini(
   }
 
   const prompt = buildBatchAnalysisPrompt(request);
-  const raw = await geminiGenerateJson(prompt, active);
+  const raw = await geminiGenerateJson(
+    prompt,
+    active,
+    GEMINI_BATCH_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
+  );
   const parsed = parseGeminiBatchResponse(raw);
 
   return parsed.files.map((f) => ({
@@ -145,7 +203,9 @@ function buildBatchAnalysisPrompt(request: BatchSummaryRequest): string {
 
   return `You are helping beginners understand a GitHub repository. Analyze each file below.
 
-Return JSON only, matching this schema:
+Return strict JSON only that matches the provided response schema. No markdown fences, no prose before or after the JSON, no comments, and no trailing commas.
+
+Schema (for reference):
 {
   "files": [
     {
@@ -160,6 +220,8 @@ Return JSON only, matching this schema:
 }
 
 Rules:
+- Output must be one complete JSON object; never truncate strings mid-field.
+- Include every input file exactly once in "files".
 - Use only target paths that appear in this batch or plausible repo-relative paths.
 - Verb labels must be one of: imports, renders, fetches, authorizes, calls.
 - Keep class names aligned with code when possible.
@@ -178,12 +240,18 @@ export async function mergeChunkSummaries(
     return chunkSummaries.join(" ");
   }
 
-  const prompt = `Merge these partial summaries of ${path} into one beginner-friendly paragraph (2-4 sentences). Return JSON: {"summary":"..."}
+  const prompt = `Merge these partial summaries of ${path} into one beginner-friendly paragraph (2-4 sentences).
+
+Return strict JSON only matching {"summary":"..."} — no markdown fences or extra text.
 
 Chunks:
 ${chunkSummaries.map((c, i) => `${i + 1}. ${c}`).join("\n")}`;
 
-  const raw = (await geminiGenerateJson(prompt, active)) as { summary?: string };
+  const raw = (await geminiGenerateJson(
+    prompt,
+    active,
+    GEMINI_MERGE_SUMMARY_SCHEMA as unknown as Record<string, unknown>,
+  )) as { summary?: string };
   return raw.summary ?? chunkSummaries.join(" ");
 }
 

@@ -255,7 +255,7 @@ async function summarizeOneBatch({
       for (const r of results) {
         const analysis =
           r.analysis ??
-          buildMockFileAnalysis(r.path, "", r.contentSha, allPaths);
+          buildMockFileAnalysis(r.path, "", r.contentSha, allPaths, "gemini_error");
         await enrichWithParser(analysis, batch.find((b) => b.path === r.path)?.content ?? "");
         analyses.set(r.path, analysis);
         await persistCache(r.path, r.contentSha, analysis);
@@ -271,6 +271,7 @@ async function summarizeOneBatch({
           p.input.content,
           p.input.contentSha,
           allPaths,
+          "gemini_error",
         );
         await enrichWithParser(mock, p.input.content);
         analyses.set(p.input.path, mock);
@@ -285,6 +286,7 @@ async function summarizeOneBatch({
       p.input.content,
       p.input.contentSha,
       allPaths,
+      "no_api_key",
     );
     await enrichWithParser(mock, p.input.content);
     analyses.set(p.input.path, mock);
