@@ -29,7 +29,7 @@ export default function RootLayout({
       appearance={{
         variables: {
           colorPrimary: "#E8A87C",
-          colorBackground: "#F4EFE6",
+          colorBackground: "#f3eee4",
         },
       }}
     >

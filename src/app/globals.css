@@ -3,86 +3,124 @@
 @tailwind utilities;
 
 :root {
-  --canvas-ivory-sand: #f4efe6;
-  --panel-frosted-ivory: rgba(255, 251, 245, 0.78);
-  --panel-border: rgba(62, 56, 50, 0.08);
-  --text-primary: #3d3834;
-  --text-muted: #7a7268;
-  --file-node-fill: #c4b8bc;
-  --file-node-stroke: #a8999e;
-  --class-node-fill: #6e7783;
-  --class-node-stroke: #545d68;
-  --edge-stroke: #9b9290;
-  --accent-peach: #e8a87c;
-  --glow-peach: rgba(232, 168, 124, 0.45);
+  --bg-canvas: #f3eee4;
+  --grid-dot: #dcd3c4;
+  --bg-panel: #faf7f1;
+  --border-panel: #e6decf;
 
-  --background: var(--canvas-ivory-sand);
+  --file-fill: #e9e6ee;
+  --file-border: #cfc9d8;
+  --file-pill-bg: #ddd8e5;
+  --file-pill-text: #5b5568;
+  --edge: #aca4b8;
+
+  --class-fill: #e7eaee;
+  --class-border: #c5ccd5;
+  --class-text: #3e4652;
+
+  --accent: #e8a87c;
+  --accent-glow: rgba(232, 168, 124, 0.28);
+
+  --text-primary: #1a1814;
+  --text-secondary: #625c52;
+  --text-muted: #8e877b;
+
+  /* Legacy aliases for Tailwind */
+  --background: var(--bg-canvas);
   --foreground: var(--text-primary);
+  --accent-peach: var(--accent);
+  --panel-border: var(--border-panel);
+  --edge-stroke: var(--edge);
 }
 
 body {
-  color: var(--foreground);
-  background: var(--canvas-ivory-sand);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 @layer components {
   .repoviz-canvas {
-    background-color: var(--canvas-ivory-sand);
-    background-image:
-      url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E"),
-      radial-gradient(
-        circle at center,
-        rgba(61, 56, 52, 0.12) 1px,
-        transparent 1px
-      );
-    background-size:
-      200px 200px,
-      24px 24px;
-    background-blend-mode: soft-light, normal;
+    position: relative;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(
+      circle,
+      var(--grid-dot) 1px,
+      transparent 1px
+    );
+    background-size: 20px 20px;
+  }
+
+  .repoviz-canvas::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    opacity: 0.02;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
   }
 
   .repoviz-frosted {
-    background: var(--panel-frosted-ivory);
-    border: 1px solid var(--panel-border);
-    backdrop-filter: blur(16px) saturate(1.05);
-    box-shadow: 0 4px 24px rgba(61, 48, 40, 0.06);
+    background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+    border: 1px solid var(--border-panel);
+    backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.65),
+      0 4px 20px rgba(26, 24, 20, 0.06);
+  }
+
+  .repoviz-node {
+    box-shadow:
+      0 1px 2px rgba(26, 24, 20, 0.05),
+      0 6px 16px -4px rgba(26, 24, 20, 0.08);
+  }
+
+  .repoviz-node:hover {
+    box-shadow:
+      0 2px 4px rgba(26, 24, 20, 0.07),
+      0 8px 20px -4px rgba(26, 24, 20, 0.1);
   }
 
   .repoviz-peach-button {
-    background: var(--accent-peach);
-    color: #3d3834;
+    background: var(--accent);
+    color: var(--text-primary);
     font-weight: 600;
     border-radius: 10px;
     transition: filter 0.15s ease;
   }
 
   .repoviz-peach-button:hover {
-    filter: brightness(1.04);
+    filter: brightness(1.03);
+  }
+
+  .repoviz-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 }
 
-/* React Flow — ivory theme */
-.repoviz-flow .react-flow__controls {
-  box-shadow: none;
-}
-
 .repoviz-flow .react-flow__controls-button {
-  background: var(--panel-frosted-ivory);
-  border: 1px solid var(--panel-border);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
   color: var(--text-primary);
   fill: var(--text-primary);
 }
 
-.repoviz-flow .react-flow__controls-button:hover {
-  background: rgba(255, 251, 245, 0.95);
-}
-
 .repoviz-flow .react-flow__edge-path {
-  stroke: var(--edge-stroke);
+  stroke: var(--edge);
 }
 
-.repoviz-flow .react-flow__edge-text {
-  fill: var(--text-muted);
-  font-size: 11px;
+.repoviz-flow .react-flow__edge.dashed-file-class path {
+  stroke-dasharray: 6 5;
+  stroke: var(--text-muted);
 }

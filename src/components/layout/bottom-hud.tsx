@@ -1,24 +1,56 @@
+"use client";
+
+import { useCallback, useState } from "react";
+
 interface BottomHudProps {
-  layerLabel: string;
-  fileCount: number;
-  classCount: number;
-  status?: string;
+  zoom?: number;
 }
 
-export function BottomHud({
-  layerLabel,
-  fileCount,
-  classCount,
-  status = "Placeholder data · GitHub rate limit —",
-}: BottomHudProps) {
+export function BottomHud({ zoom: initialZoom = 100 }: BottomHudProps) {
+  const [zoom, setZoom] = useState(initialZoom);
+
+  const bump = useCallback((delta: number) => {
+    setZoom((z) => Math.min(140, Math.max(50, z + delta)));
+  }, []);
+
   return (
-    <footer className="repoviz-frosted mx-3 mb-3 mt-0 rounded-panel px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-text-muted shrink-0">
-      <span>
-        <span className="font-medium text-foreground/80">{layerLabel}</span>
-        {" · "}
-        {fileCount} files · {classCount} classes
-      </span>
-      <span className="font-mono text-[11px]">{status} stub</span>
-    </footer>
+    <div
+      role="toolbar"
+      aria-label="Graph controls"
+      className="pointer-events-auto repoviz-frosted absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[11px] text-[var(--text-secondary)] shadow-md z-20"
+    >
+      <span className="font-mono tabular-nums w-10 text-center">{zoom}%</span>
+      <button
+        type="button"
+        className="h-7 w-7 rounded-full border border-[var(--border-panel)] hover:bg-white/50"
+        onClick={() => bump(-10)}
+        aria-label="Zoom out"
+      >
+        −
+      </button>
+      <button
+        type="button"
+        className="h-7 w-7 rounded-full border border-[var(--border-panel)] hover:bg-white/50"
+        onClick={() => bump(10)}
+        aria-label="Zoom in"
+      >
+        +
+      </button>
+      <span className="w-px h-5 bg-[var(--border-panel)] mx-1" />
+      <HudKey label="F" hint="Fit" />
+      <HudKey label="Space" hint="Pan" />
+      <HudKey label="Esc" hint="Clear" />
+    </div>
+  );
+}
+
+function HudKey({ label, hint }: { label: string; hint: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 px-1.5">
+      <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-panel)] bg-white/50">
+        {label}
+      </kbd>
+      <span className="text-[var(--text-muted)]">{hint}</span>
+    </span>
   );
 }

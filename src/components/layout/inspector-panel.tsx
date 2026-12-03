@@ -1,74 +1,113 @@
+"use client";
+
 interface InspectorPanelProps {
-  title: string;
-  path?: string;
+  path: string | null;
+  category?: string;
   summary?: string;
-  layer: "files" | "classes";
-  verbs?: string[];
+  bullets?: string[];
+  connects?: { label: string; detail: string }[];
+  codePreview?: string;
   loading?: boolean;
+  onClose?: () => void;
 }
 
 export function InspectorPanel({
-  title,
   path,
+  category,
   summary,
-  layer,
-  verbs = [],
+  bullets = [],
+  connects = [],
+  codePreview,
   loading,
+  onClose,
 }: InspectorPanelProps) {
+  if (!path) {
+    return (
+      <aside className="repoviz-frosted flex flex-col h-full m-2 mr-3 ml-0">
+        <div className="flex-1 flex items-center justify-center p-6 text-[13px] text-[var(--text-muted)] text-center">
+          Select a file node to inspect summaries and connections.
+        </div>
+      </aside>
+    );
+  }
+
+  const filename = path.split("/").pop() ?? path;
+
   return (
-    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden rounded-panel m-2 mr-3 ml-0">
-      <div className="px-3 py-2.5 border-b border-[var(--panel-border)]">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-          Inspector
-        </h2>
+    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 mr-3 ml-0">
+      <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-[var(--border-panel)]">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-medium text-[15px] text-[var(--text-primary)]">{filename}</h2>
+            {category && (
+              <span
+                className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded"
+                style={{
+                  background: "var(--file-pill-bg)",
+                  color: "var(--file-pill-text)",
+                }}
+              >
+                {category}
+              </span>
+            )}
+          </div>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1"
+            aria-label="Close inspector"
+          >
+            ×
+          </button>
+        )}
       </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-4 text-sm">
+
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 text-[13px]">
         {loading ? (
-          <p className="text-text-muted text-xs">Loading selection…</p>
+          <p className="text-[var(--text-muted)] text-xs">Loading…</p>
         ) : (
           <>
-            <div>
-              <p className="text-[11px] text-text-muted uppercase tracking-wide mb-1">
-                Layer
-              </p>
-              <p className="font-medium">{layer === "files" ? "Files" : "Classes"}</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-text-muted uppercase tracking-wide mb-1">
-                {title}
-              </p>
-              {path && (
-                <p className="font-mono text-[12px] break-all text-foreground/90">
-                  {path}
-                </p>
-              )}
-            </div>
-            {summary && (
-              <div>
-                <p className="text-[11px] text-text-muted uppercase tracking-wide mb-1">
-                  Summary
-                </p>
-                <p className="text-[13px] leading-relaxed text-foreground/85">
-                  {summary}
-                </p>
-              </div>
+            <section>
+              <h3 className="repoviz-section-label mb-2">Plain English summary</h3>
+              <p className="leading-relaxed text-[var(--text-secondary)]">{summary}</p>
+            </section>
+
+            {bullets.length > 0 && (
+              <section>
+                <h3 className="repoviz-section-label mb-2">What it does</h3>
+                <ul className="list-disc pl-4 space-y-1 text-[var(--text-secondary)]">
+                  {bullets.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              </section>
             )}
-            {verbs.length > 0 && (
-              <div>
-                <p className="text-[11px] text-text-muted uppercase tracking-wide mb-1">
-                  Outgoing verbs
-                </p>
-                <ul className="flex flex-wrap gap-1.5">
-                  {verbs.map((v) => (
-                    <li
-                      key={v}
-                      className="text-[11px] px-2 py-0.5 rounded-md bg-white/50 border border-[var(--panel-border)] text-text-muted"
-                    >
-                      {v}
+
+            {connects.length > 0 && (
+              <section>
+                <h3 className="repoviz-section-label mb-2">Connects to</h3>
+                <ul className="space-y-2">
+                  {connects.map((c) => (
+                    <li key={c.label}>
+                      <span className="font-mono text-[12px] text-[var(--text-primary)]">
+                        {c.label}
+                      </span>
+                      <span className="text-[var(--text-muted)]"> — {c.detail}</span>
                     </li>
                   ))}
                 </ul>
-              </div>
+              </section>
+            )}
+
+            {codePreview && (
+              <section>
+                <h3 className="repoviz-section-label mb-2">Code preview</h3>
+                <pre className="font-mono text-[11px] leading-relaxed rounded-lg border border-[var(--border-panel)] bg-[#f0ebe3] p-3 overflow-x-auto text-[var(--text-secondary)]">
+                  {codePreview}
+                </pre>
+              </section>
             )}
           </>
         )}

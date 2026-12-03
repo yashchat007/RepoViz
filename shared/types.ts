@@ -7,6 +7,10 @@ export interface FileGraphNode {
   path: string;
   summary: string;
   language?: string;
+  /** UI pill label, e.g. UI, API, STATE */
+  category?: string;
+  /** Display line e.g. "5 imports · 142 lines" */
+  metrics?: string;
 }
 
 export type GraphEdgeVerb =

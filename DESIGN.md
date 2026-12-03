@@ -1,70 +1,51 @@
-# RepoViz — UI design spec (canonical)
+# RepoViz Design Spec (canonical)
 
-**Approved reference:** `docs/design/approved-ivory-sand.jpg`
+> Build the UI exactly to this spec. Reference render: `docs/design/approved-ivory-sand.jpg`.
+> Agents use Composer 2.5 in NORMAL mode, never fast.
 
-All UI work on this repo **must match this document exactly**. See `AGENTS.md`.
+## Direction
+Warm, calm, light. A paper-like ivory/sand canvas with restrained color. No dark mode, no charcoal, no orange, no saturated purple, no neon.
 
-## Palette
+## Tokens
+```css
+:root {
+  --bg-canvas: #f3eee4;      /* warm ivory-sand, subtle paper grain + dot grid */
+  --grid-dot: #dcd3c4;       /* 20px dot grid */
+  --bg-panel: #faf7f1;       /* sidebar, top bar, inspector, HUD (frosted) */
+  --border-panel: #e6decf;
 
-| Token | Value | Usage |
-|-------|-------|--------|
-| `--canvas-ivory-sand` | `#F4EFE6` | App canvas background |
-| `--panel-frosted-ivory` | `rgba(255, 251, 245, 0.78)` | Side panels, top bar, HUD, cards |
-| `--panel-border` | `rgba(62, 56, 50, 0.08)` | Frosted panel borders |
-| `--text-primary` | `#3D3834` | Headings, node titles |
-| `--text-muted` | `#7A7268` | Secondary copy, edge labels |
-| `--file-node-fill` | `#C4B8BC` | Dusty heather-gray file nodes |
-| `--file-node-stroke` | `#A8999E` | File node border (unselected) |
-| `--class-node-fill` | `#6E7783` | Slate class nodes |
-| `--class-node-stroke` | `#545D68` | Class node border |
-| `--edge-stroke` | `#9B9290` | Default bezier edges |
-| `--accent-peach` | `#E8A87C` | **Only** logo mark, sign-in CTA, selected node border |
-| `--glow-peach` | `rgba(232, 168, 124, 0.45)` | Radial glow behind selected node |
+  --file-fill: #e9e6ee;      /* file layer: dusty heather-gray */
+  --file-border: #cfc9d8;
+  --file-pill-bg: #ddd8e5;
+  --file-pill-text: #5b5568;
+  --edge: #aca4b8;           /* default edges, smooth bezier */
 
-**Peach rule:** `#E8A87C` appears only on the logo mark, primary sign-in button, and the selected node border (plus its soft radial glow). Nowhere else.
+  --class-fill: #e7eaee;     /* class layer: cool slate */
+  --class-border: #c5ccd5;
+  --class-text: #3e4652;
 
-## Canvas
+  --accent: #e8a87c;         /* soft peach: the ONLY warm accent */
+  --accent-glow: rgba(232, 168, 124, 0.28);
 
-- Base: warm ivory-sand (`--canvas-ivory-sand`).
-- **Dot grid:** 1px dots at ~24px spacing, `rgba(61, 56, 52, 0.12)`.
-- **Grain:** subtle SVG noise overlay at ~6% opacity (never flat solid fill).
+  --text-primary: #1a1814;
+  --text-secondary: #625c52;
+  --text-muted: #8e877b;
+}
+```
 
-## Panels (frosted ivory)
+## Accent rules
+Peach is used only on: the logo mark, the "Sign in with GitHub" button (ink text), and the selected node's border. Nothing else is peach.
 
-- `backdrop-filter: blur(16px) saturate(1.05)`.
-- Background `--panel-frosted-ivory`, 1px `--panel-border`, radius `12px` (panels) / `10px` (nodes).
-- Soft shadow: `0 4px 24px rgba(61, 48, 40, 0.06)`.
+## Selected node
+Peach border plus a soft radial glow behind the node, spreading 60–80px, low opacity (`--accent-glow`), so the eye lands on it first. Unrelated nodes fade to ~40% opacity.
 
-## Typography
+## Surfaces
+- Canvas: `--bg-canvas` with a fixed, pointer-events-none grain overlay (~2%) and the dot grid.
+- Panels: `--bg-panel` frosted glass (`backdrop-filter: blur(12px)`), 1px `--border-panel`, soft warm shadow, 1px light top edge.
+- Nodes: opaque (no glass). Layered shadow: `0 1px 2px rgba(26,24,20,.05), 0 6px 16px -4px rgba(26,24,20,.08)`; hover deepens border and shadow.
 
-- Sans: Geist (already in app). Mono for file paths in tree and nodes.
-- Sizes: top bar title 15px semibold; body 13–14px; HUD 12px muted.
+## Layout
+Top bar (logo, repo selector, sign-in, ⌘K) · left file tree · center two-layer graph (FILES on top, CLASSES below, dashed links from a file to its classes) · right inspector with plain-English summary, "What it does", "Connects to", code preview · bottom floating HUD (zoom, `F` Fit, `Space` Pan, `Esc` Clear).
 
-## Layout regions
-
-1. **Top bar** — logo (peach mark + wordmark), repo URL field (stub), layer pills, user control.
-2. **File tree** (left, ~240px) — collapsible folders, dusty heather selection highlight (no peach except if that row is the graph selection syncing).
-3. **Graph workspace** (center) — React Flow:
-   - **Layer 1 (files)** occupies the **upper** canvas (~58% height), z-index above.
-   - **Layer 2 (classes)** occupies the **lower** canvas (~42%), visible when a file is selected; separated by a thin frosted divider.
-   - Custom nodes: file = heather fill; class = slate fill.
-   - Edges: smooth bezier, verb labels in muted text.
-   - **Selected file node:** 2px peach border + radial peach glow behind node (pseudo-layer / halo).
-4. **Inspector** (right, ~300px) — summary, verbs, placeholder metadata for selection.
-5. **Bottom HUD** — status line, layer hint, GitHub rate placeholder.
-
-## Home (marketing)
-
-- Full canvas treatment (grain + dots).
-- Center frosted card: headline, short copy, peach sign-in button, link to workspace when signed in.
-- No dark zinc theme.
-
-## Sign-in
-
-- Same canvas; centered Clerk `SignIn` inside frosted panel; peach only on primary actions via Clerk appearance overrides where possible.
-
-## React Flow
-
-- Hide default minimap styling or style to match ivory palette.
-- Controls: frosted ivory buttons.
-- `Background` component replaced by parent canvas dots where possible; use transparent React Flow background.
+## Type
+Inter (or Geist) for names, `letter-spacing: -0.02em`. JetBrains Mono, tabular numbers, for paths, metrics and type pills. Small uppercase section labels.
