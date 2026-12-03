@@ -1,7 +1,6 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { ClassGraph } from "@shared/types";
 
@@ -13,24 +12,11 @@ import { InspectorPanel } from "@/components/layout/inspector-panel";
 import { RepoSelector } from "@/components/layout/repo-selector";
 import { TopBarActions } from "@/components/layout/top-bar-actions";
 import { Logo } from "@/components/ui/logo";
-import {
-  DEFAULT_REPO_URL,
-  useRepoAnalysis,
-} from "@/hooks/use-repo-analysis";
+import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
 
 import { DualGraphLayer } from "./dual-graph-layer";
+import { GraphEmptyPrompt } from "./graph-empty-prompt";
 import { GraphErrorState } from "./graph-error-state";
-
-function ownerRepoFromUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    const parts = u.pathname.split("/").filter(Boolean);
-    if (parts.length >= 2) return `${parts[0]}/${parts[1]}`;
-  } catch {
-    /* ignore */
-  }
-  return "yashchat007/graphite";
-}
 
 function toRepoUrl(ownerRepo: string): string {
   const trimmed = ownerRepo.trim();
@@ -39,22 +25,20 @@ function toRepoUrl(ownerRepo: string): string {
 }
 
 export function GraphWorkspace() {
-  const { isLoaded } = useAuth();
   const analysis = useRepoAnalysis();
-  const [repoInput, setRepoInput] = useState(ownerRepoFromUrl(DEFAULT_REPO_URL));
+  const [repoInput, setRepoInput] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
   const runAnalysis = useCallback(() => {
+    const trimmed = repoInput.trim();
+    if (!trimmed) return;
     setSelectedPath(null);
-    void analysis.run(toRepoUrl(repoInput));
+    void analysis.run(toRepoUrl(trimmed));
   }, [analysis, repoInput]);
 
-  const runInitialAnalysis = analysis.run;
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    void runInitialAnalysis(DEFAULT_REPO_URL);
-  }, [isLoaded, runInitialAnalysis]);
+  const dismissError = useCallback(() => {
+    analysis.reset();
+  }, [analysis]);
 
   const treeEntries = useMemo(
     () => analysis.treePaths.map((path) => ({ path })),
@@ -74,24 +58,9 @@ export function GraphWorkspace() {
 
   const meta = analysis.phase.status === "success" ? analysis.phase.data.meta : undefined;
 
-  const analyzing =
-    analysis.phase.status === "loading" || analysis.phase.status === "idle";
-
-  if (analysis.phase.status === "error") {
-    return (
-      <Shell>
-        <WorkspaceHeader
-          repoInput={repoInput}
-          setRepoInput={setRepoInput}
-          onAnalyze={runAnalysis}
-          disabled={analyzing}
-        />
-        <div className="repoviz-canvas flex-1 min-h-0 flex flex-col">
-          <GraphErrorState error={analysis.phase.error} onRetry={runAnalysis} />
-        </div>
-      </Shell>
-    );
-  }
+  const analyzing = analysis.phase.status === "loading";
+  const isIdle = analysis.phase.status === "idle";
+  const errorPhase = analysis.phase.status === "error" ? analysis.phase : null;
 
   return (
     <Shell>
@@ -103,62 +72,74 @@ export function GraphWorkspace() {
       />
 
       <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative">
-      <ConfigNotice
-        warnings={analysis.warnings}
-        geminiMode={meta?.geminiMode}
-        githubAuth={meta?.githubAuth}
-      />
+        <ConfigNotice
+          warnings={analysis.warnings}
+          geminiMode={meta?.geminiMode}
+          githubAuth={meta?.githubAuth}
+        />
 
-      <div className="flex flex-1 min-h-0 w-full">
-        <div className="hidden lg:flex w-[220px] shrink-0 flex-col min-h-0">
-          <FileTree
-            entries={treeEntries}
-            selectedPath={selectedPath}
-            onSelect={setSelectedPath}
-          />
-        </div>
-
-        <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
-          {(analysis.phase.status === "loading" || analysis.phase.status === "idle") && (
-            <AnalyzeProgress
-              progress={analysis.phase.status === "loading" ? analysis.phase.progress : null}
+        <div className="flex flex-1 min-h-0 w-full">
+          <div className="hidden lg:flex w-[220px] shrink-0 flex-col min-h-0">
+            <FileTree
+              entries={treeEntries}
+              selectedPath={selectedPath}
+              onSelect={setSelectedPath}
             />
-          )}
+          </div>
 
-          {analysis.phase.status === "success" && analysis.fileGraph.nodes.length > 0 && (
-            <>
-              <DualGraphLayer
-                fileGraph={analysis.fileGraph}
-                classGraph={classGraph}
-                selectedPath={selectedPath}
-                onSelectFile={setSelectedPath}
+          <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
+            {isIdle && <GraphEmptyPrompt />}
+
+            {analyzing && (
+              <AnalyzeProgress
+                progress={analysis.phase.status === "loading" ? analysis.phase.progress : null}
               />
-              <BottomHud />
-            </>
-          )}
+            )}
 
-          {analysis.phase.status === "success" && analysis.fileGraph.nodes.length === 0 && (
-            <GraphErrorState
-              message="No analyzable source files found in this repository."
-              onRetry={runAnalysis}
-              retryLabel="Dismiss"
+            {errorPhase && (
+              <GraphErrorState
+                error={errorPhase.error}
+                onRetry={runAnalysis}
+                retryLabel="Try again"
+                onDismiss={dismissError}
+              />
+            )}
+
+            {analysis.phase.status === "success" && analysis.fileGraph.nodes.length > 0 && (
+              <>
+                <DualGraphLayer
+                  fileGraph={analysis.fileGraph}
+                  classGraph={classGraph}
+                  selectedPath={selectedPath}
+                  onSelectFile={setSelectedPath}
+                />
+                <BottomHud />
+              </>
+            )}
+
+            {analysis.phase.status === "success" && analysis.fileGraph.nodes.length === 0 && (
+              <GraphErrorState
+                code="EMPTY_REPO"
+                message="No analyzable source files found in this repository."
+                onRetry={runAnalysis}
+                onDismiss={dismissError}
+              />
+            )}
+          </main>
+
+          <div className="hidden md:flex w-[320px] shrink-0 flex-col min-h-0">
+            <InspectorPanel
+              path={selectedPath}
+              category={selectedInspector?.category}
+              summary={selectedInspector?.summary}
+              bullets={selectedInspector?.bullets}
+              connects={selectedInspector?.connects}
+              codePreview={selectedInspector?.codePreview}
+              loading={analyzing}
+              onClose={() => setSelectedPath(null)}
             />
-          )}
-        </main>
-
-        <div className="hidden md:flex w-[320px] shrink-0 flex-col min-h-0">
-          <InspectorPanel
-            path={selectedPath}
-            category={selectedInspector?.category}
-            summary={selectedInspector?.summary}
-            bullets={selectedInspector?.bullets}
-            connects={selectedInspector?.connects}
-            codePreview={selectedInspector?.codePreview}
-            loading={analysis.phase.status === "loading"}
-            onClose={() => setSelectedPath(null)}
-          />
+          </div>
         </div>
-      </div>
       </div>
     </Shell>
   );

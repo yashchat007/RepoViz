@@ -27,6 +27,7 @@ export interface AnalysisViewModel {
   treePaths: string[];
   warnings: string[];
   run: (repoUrl?: string) => Promise<void>;
+  reset: () => void;
 }
 
 const EMPTY_GRAPH: FileGraph = { nodes: [], edges: [] };
@@ -91,6 +92,15 @@ export function useRepoAnalysis(): AnalysisViewModel {
   const [inspectors, setInspectors] = useState<Record<string, FileInspectorData>>({});
   const [treePaths, setTreePaths] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+
+  const reset = useCallback(() => {
+    setPhase({ status: "idle" });
+    setFileGraph(EMPTY_GRAPH);
+    setClassGraphs({});
+    setInspectors({});
+    setTreePaths([]);
+    setWarnings([]);
+  }, []);
 
   const run = useCallback(
     async (repoUrl = DEFAULT_REPO_URL) => {
@@ -238,5 +248,6 @@ export function useRepoAnalysis(): AnalysisViewModel {
     treePaths,
     warnings,
     run,
+    reset,
   };
 }

@@ -5,61 +5,68 @@ const isDev = process.env.NODE_ENV === "development";
 export function humanizeAnalyzeError(error: AnalyzeApiError): {
   title: string;
   message: string;
+  code: string;
   hint?: string;
   detail?: string;
 } {
-  const detail = isDev
-    ? [error.code, error.message, error.details ? JSON.stringify(error.details) : ""]
-        .filter(Boolean)
-        .join(" — ")
-    : undefined;
+  const code = error.code?.trim() || "UNKNOWN";
+  const rawMessage =
+    error.message?.trim() || "No error message was returned from the server.";
 
-  switch (error.code) {
+  const detailParts = [
+    `code=${code}`,
+    rawMessage,
+    error.details != null ? `details=${JSON.stringify(error.details)}` : "",
+  ].filter(Boolean);
+
+  const detail = isDev ? detailParts.join("\n") : detailParts.slice(0, 2).join(" — ");
+
+  switch (code) {
     case "UNAUTHORIZED":
       return {
         title: "Sign in required",
-        message: isDev
-          ? error.message
-          : "Your session may have expired. Sign in again and retry.",
-        hint: "Use Sign in with GitHub in the header.",
+        code,
+        message: rawMessage,
+        hint: "Sign in with GitHub from the header, then click Analyze again.",
         detail,
       };
     case "GITHUB_RATE_LIMIT":
       return {
         title: "GitHub rate limit",
-        message: error.message,
+        code,
+        message: rawMessage,
         hint: "Link GitHub in Clerk or wait for the limit to reset.",
         detail,
       };
     case "NETWORK":
       return {
-        title: isDev ? "Network / parse error" : "Could not load analysis",
-        message: isDev
-          ? error.message
-          : "We could not read the analysis stream. Check your connection and try again.",
+        title: "Could not load analysis",
+        code,
+        message: rawMessage,
+        hint: "Check your connection and try again.",
         detail,
       };
     case "STREAM_INCOMPLETE":
       return {
         title: "Analysis interrupted",
-        message: isDev
-          ? error.message
-          : "The server stopped before returning results. Try again in a moment.",
+        code,
+        message: rawMessage,
+        hint: "The server stopped before returning a result. Try again in a moment.",
         detail,
       };
     case "INVALID_RESPONSE":
       return {
-        title: isDev ? "Invalid server response" : "Could not load analysis",
-        message: isDev
-          ? error.message
-          : "The app received an unexpected response instead of analysis data. Refresh and sign in again.",
-        hint: "If this persists on production, confirm Clerk production keys and GitHub OAuth.",
+        title: "Could not load analysis",
+        code,
+        message: rawMessage,
+        hint: "If this persists, refresh the page and confirm you are signed in.",
         detail,
       };
     default:
       return {
-        title: isDev ? `Error (${error.code})` : "Analysis failed",
-        message: isDev ? error.message : error.message || "Something went wrong while analyzing the repo.",
+        title: code === "UNKNOWN" ? "Something went wrong" : "Analysis failed",
+        code,
+        message: rawMessage,
         detail,
       };
   }
