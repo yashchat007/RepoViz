@@ -44,7 +44,7 @@ function DualGraphInner({
       data: {
         path: n.path,
         category: n.category,
-        metrics: n.metrics,
+        metrics: n.metrics ?? n.summary.slice(0, 40),
         selected: selectedPath === n.path,
         dimmed: hasSelection && selectedPath !== n.path,
         onSelect: onSelectFile,
