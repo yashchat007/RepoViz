@@ -10,6 +10,7 @@ export function DashedEdge({
   targetY,
   sourcePosition,
   targetPosition,
+  style,
 }: EdgeProps) {
   const [edgePath] = getBezierPath({
     sourceX,
@@ -29,6 +30,7 @@ export function DashedEdge({
         stroke: "var(--text-muted)",
         strokeWidth: 1.5,
         strokeDasharray: "6 5",
+        ...style,
       }}
     />
   );

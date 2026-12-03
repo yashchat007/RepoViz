@@ -8,7 +8,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ClassGraph, FileGraph } from "@shared/types";
 
@@ -20,11 +20,35 @@ import { FileNode } from "./nodes/file-node";
 const nodeTypes = { file: FileNode, class: ClassNode };
 const edgeTypes = { verb: VerbEdge, dashed: DashedEdge };
 
+const FADED_EDGE_OPACITY = 0.14;
+
 interface DualGraphLayerProps {
   fileGraph: FileGraph;
   classGraph: ClassGraph;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
+  layoutKey: string;
+  showAllEdges: boolean;
+  onShowAllEdgesChange: (value: boolean) => void;
+}
+
+function edgePaint(
+  source: string,
+  target: string,
+  focusNodeId: string | null,
+  showAllEdges: boolean,
+): { opacity: number; showLabel: boolean } {
+  if (showAllEdges) {
+    return { opacity: 1, showLabel: true };
+  }
+  if (!focusNodeId) {
+    return { opacity: 0, showLabel: false };
+  }
+  const incident = source === focusNodeId || target === focusNodeId;
+  if (incident) {
+    return { opacity: 1, showLabel: true };
+  }
+  return { opacity: FADED_EDGE_OPACITY, showLabel: false };
 }
 
 function DualGraphInner({
@@ -32,9 +56,14 @@ function DualGraphInner({
   classGraph,
   selectedPath,
   onSelectFile,
+  layoutKey,
+  showAllEdges,
+  onShowAllEdgesChange,
 }: DualGraphLayerProps) {
   const { fitView } = useReactFlow();
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const hasSelection = Boolean(selectedPath);
+  const focusNodeId = hoveredNodeId ?? selectedPath;
 
   const nodes: Node[] = useMemo(() => {
     const fileNodes: Node[] = fileGraph.nodes.map((n, index) => ({
@@ -62,41 +91,71 @@ function DualGraphInner({
   }, [classGraph.nodes, fileGraph.nodes, hasSelection, onSelectFile, selectedPath]);
 
   const edges: Edge[] = useMemo(() => {
-    const fileEdges: Edge[] = fileGraph.edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      type: "verb",
-      label: e.verb,
-    }));
+    const fileEdges: Edge[] = fileGraph.edges.map((e) => {
+      const paint = edgePaint(e.source, e.target, focusNodeId, showAllEdges);
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        type: "verb",
+        label: e.verb,
+        style: { opacity: paint.opacity },
+        data: { showLabel: paint.showLabel },
+      };
+    });
 
-    const classEdges: Edge[] = classGraph.edges.map((e) => ({
-      id: `class-${e.id}`,
-      source: `class-${e.source}`,
-      target: `class-${e.target}`,
-      type: "verb",
-      label: e.label,
-    }));
+    const classEdges: Edge[] = classGraph.edges.map((e) => {
+      const source = `class-${e.source}`;
+      const target = `class-${e.target}`;
+      const paint = edgePaint(source, target, focusNodeId, showAllEdges);
+      return {
+        id: `class-${e.id}`,
+        source,
+        target,
+        type: "verb",
+        label: e.label,
+        style: { opacity: paint.opacity },
+        data: { showLabel: paint.showLabel },
+      };
+    });
 
     const bridgeEdges: Edge[] =
       selectedPath && classGraph.nodes.length
-        ? classGraph.nodes.map((c, i) => ({
-            id: `bridge-${i}`,
-            source: selectedPath,
-            sourceHandle: "bottom",
-            target: `class-${c.id}`,
-            targetHandle: "top",
-            type: "dashed",
-          }))
+        ? classGraph.nodes.map((c, i) => {
+            const source = selectedPath;
+            const target = `class-${c.id}`;
+            const paint = edgePaint(source, target, focusNodeId, showAllEdges);
+            return {
+              id: `bridge-${i}`,
+              source,
+              sourceHandle: "bottom",
+              target,
+              targetHandle: "top",
+              type: "dashed",
+              style: { opacity: paint.opacity },
+              data: { showLabel: false },
+            };
+          })
         : [];
 
     return [...fileEdges, ...classEdges, ...bridgeEdges];
-  }, [classGraph.edges, classGraph.nodes, fileGraph.edges, selectedPath]);
+  }, [
+    classGraph.edges,
+    classGraph.nodes,
+    fileGraph.edges,
+    focusNodeId,
+    selectedPath,
+    showAllEdges,
+  ]);
+
+  const refit = useCallback(() => {
+    const t = setTimeout(() => fitView({ padding: 0.15, duration: 220 }), 80);
+    return () => clearTimeout(t);
+  }, [fitView]);
 
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.15 }), 60);
-    return () => clearTimeout(t);
-  }, [fitView, nodes.length, selectedPath]);
+    return refit();
+  }, [refit, nodes.length, selectedPath, layoutKey]);
 
   return (
     <div className="relative flex-1 min-h-0">
@@ -112,11 +171,28 @@ function DualGraphInner({
           aria-hidden
         />
       )}
+      <div className="absolute right-3 top-3 z-10">
+        <button
+          type="button"
+          onClick={() => onShowAllEdgesChange(!showAllEdges)}
+          aria-pressed={showAllEdges}
+          className={[
+            "repoviz-frosted h-7 rounded-full border border-[var(--border-panel)] px-2.5 text-[10px]",
+            showAllEdges
+              ? "bg-white/90 text-[var(--text-primary)]"
+              : "text-[var(--text-muted)] hover:bg-white/60",
+          ].join(" ")}
+        >
+          {showAllEdges ? "Edges: all" : "Edges: focus"}
+        </button>
+      </div>
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
+        onNodeMouseLeave={() => setHoveredNodeId(null)}
         fitView
         minZoom={0.5}
         maxZoom={1.4}
@@ -125,7 +201,7 @@ function DualGraphInner({
       />
       {hasSelection && (
         <div className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 repoviz-frosted rounded-full px-4 py-1.5 text-[11px] text-[var(--text-secondary)] shadow-sm">
-          Zoom in for file details
+          Hover or select a node to reveal connections
         </div>
       )}
     </div>
