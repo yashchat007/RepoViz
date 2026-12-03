@@ -70,27 +70,35 @@ export function GraphWorkspace() {
 
   const meta = analysis.phase.status === "success" ? analysis.phase.data.meta : undefined;
 
+  const analyzing =
+    analysis.phase.status === "loading" || analysis.phase.status === "idle";
+
   if (analysis.phase.status === "error") {
     return (
-      <div className="repoviz-canvas min-h-screen flex flex-col">
+      <Shell>
         <WorkspaceHeader
           repoInput={repoInput}
           setRepoInput={setRepoInput}
           onAnalyze={runAnalysis}
+          disabled={analyzing}
         />
-        <GraphErrorState message={analysis.phase.error.message} onRetry={runAnalysis} />
-      </div>
+        <div className="repoviz-canvas flex-1 min-h-0 flex flex-col">
+          <GraphErrorState message={analysis.phase.error.message} onRetry={runAnalysis} />
+        </div>
+      </Shell>
     );
   }
 
   return (
-    <div className="repoviz-canvas min-h-screen flex flex-col relative">
+    <Shell>
       <WorkspaceHeader
         repoInput={repoInput}
         setRepoInput={setRepoInput}
         onAnalyze={runAnalysis}
+        disabled={analyzing}
       />
 
+      <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative">
       <ConfigNotice
         warnings={analysis.warnings}
         geminiMode={meta?.geminiMode}
@@ -146,6 +154,15 @@ export function GraphWorkspace() {
           />
         </div>
       </div>
+      </div>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {children}
     </div>
   );
 }
@@ -154,18 +171,27 @@ function WorkspaceHeader({
   repoInput,
   setRepoInput,
   onAnalyze,
+  disabled,
 }: {
   repoInput: string;
   setRepoInput: (v: string) => void;
   onAnalyze: () => void;
+  disabled?: boolean;
 }) {
   return (
-    <header className="repoviz-frosted rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4 shrink-0 z-10">
-      <div className="justify-self-start">
+    <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)_minmax(0,1fr)] items-center gap-3 shrink-0">
+      <div className="justify-self-start min-w-0">
         <Logo href="/app/graph" />
       </div>
-      <RepoSelector value={repoInput} onChange={setRepoInput} onSubmit={onAnalyze} />
-      <div className="justify-self-end flex items-center gap-2.5">
+      <div className="w-full min-w-0 justify-self-center px-1">
+        <RepoSelector
+          value={repoInput}
+          onChange={setRepoInput}
+          onSubmit={onAnalyze}
+          disabled={disabled}
+        />
+      </div>
+      <div className="justify-self-end flex items-center gap-2.5 min-w-0">
         <TopBarActions />
       </div>
     </header>

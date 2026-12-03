@@ -45,6 +45,10 @@ body {
 }
 
 @layer components {
+  .repoviz-repo-field input {
+    letter-spacing: 0;
+  }
+
   .repoviz-canvas {
     position: relative;
     background-color: var(--bg-canvas);
