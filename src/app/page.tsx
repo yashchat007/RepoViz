@@ -35,7 +35,7 @@ export default async function HomePage() {
             See any GitHub repo as an interactive map
           </h1>
           <p className="text-text-muted text-[15px] leading-relaxed">
-            Per-file summaries on an ivory canvas, verb-labeled edges, and a
+            Per-file summaries on an alabaster canvas, verb-labeled edges, and a
             class-level layer beneath—beginner-friendly from day one.
           </p>
           {userId ? (

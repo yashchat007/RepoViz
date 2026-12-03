@@ -8,7 +8,7 @@ This applies to Cloud Agents, local Cursor agents, and any automated coding work
 
 ## UI
 
-**All UI work must follow `DESIGN.md` exactly** (canonical tokens, layout, peach accent rules). Approved reference render: `docs/design/approved-ivory-sand.jpg`.
+**All UI work must follow `DESIGN.md` exactly** (canonical tokens, layout, peach accent rules). Approved reference render: `docs/design/approved-alabaster-lavender.jpg`.
 
 ## Product standards
 

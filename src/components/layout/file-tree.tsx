@@ -72,15 +72,14 @@ function FolderBranch({
                   className={[
                     "w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 font-mono text-[12px]",
                     selected
-                      ? "bg-[color-mix(in_srgb,var(--accent)_18%,white)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-white/35",
+                      ? "bg-[var(--file-fill)] text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-white/55",
                   ].join(" ")}
                 >
                   <span className="truncate">{name}</span>
                   {selected && (
                     <span
-                      className="size-1.5 rounded-full shrink-0"
-                      style={{ background: "var(--accent)" }}
+                      className="size-1.5 rounded-full shrink-0 bg-[var(--edge)]"
                       aria-hidden
                     />
                   )}

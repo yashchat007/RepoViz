@@ -43,7 +43,7 @@ export function VerbEdge({
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: "all",
             }}
-            className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--panel-frosted-ivory)] border border-[var(--panel-border)] text-text-muted"
+            className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-panel)] text-[var(--text-muted)]"
           >
             {label}
           </div>

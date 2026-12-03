@@ -38,6 +38,10 @@ export function InspectorPanel({
       <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-[var(--border-panel)]">
         <div>
           <div className="flex items-center gap-2">
+            <span
+              className="size-2 rounded-full shrink-0 bg-[var(--edge)]"
+              aria-hidden
+            />
             <h2 className="font-medium text-[15px] text-[var(--text-primary)]">{filename}</h2>
             {category && (
               <span
@@ -104,7 +108,7 @@ export function InspectorPanel({
             {codePreview && (
               <section>
                 <h3 className="repoviz-section-label mb-2">Code preview</h3>
-                <pre className="font-mono text-[11px] leading-relaxed rounded-lg border border-[var(--border-panel)] bg-[#f0ebe3] p-3 overflow-x-auto text-[var(--text-secondary)]">
+                <pre className="font-mono text-[11px] leading-relaxed rounded-lg border border-[var(--border-panel)] bg-white/80 p-3 overflow-x-auto text-[var(--text-secondary)]">
                   {codePreview}
                 </pre>
               </section>

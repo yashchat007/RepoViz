@@ -39,7 +39,7 @@ function FileNodeComponent({ data }: NodeProps) {
           "bg-[var(--file-fill)]",
           selected
             ? "border-2 border-[var(--accent)]"
-            : "border border-[var(--file-border)] hover:border-[#bdb5c9]",
+            : "border border-[var(--file-border)] hover:border-[#c9bdd9]",
         ].join(" ")}
       >
         <Handle

@@ -19,6 +19,9 @@ function ClassNodeComponent({ data }: NodeProps) {
         className="!opacity-0 !w-1 !h-1"
       />
       <p className="text-[13px] font-medium text-[var(--class-text)]">{d.name}</p>
+      <p className="font-mono text-[10px] text-[var(--text-muted)] mt-1">
+        class {d.name}
+      </p>
       <Handle
         type="source"
         position={Position.Bottom}
