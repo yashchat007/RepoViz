@@ -8,6 +8,8 @@ import type {
   SummarizerConfig,
 } from "./types";
 
+const GEMINI_MAX_OVERLOAD_RETRIES = 3;
+
 export class SummarizerConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -23,6 +25,45 @@ export function getSummarizerConfig(): SummarizerConfig | null {
   return { apiKey: config.gemini.apiKey, model: config.gemini.model };
 }
 
+type GeminiErrorBody = {
+  error?: {
+    message?: string;
+    status?: string;
+    code?: number;
+  };
+};
+
+export function isGeminiOverloadError(
+  httpStatus: number,
+  body: GeminiErrorBody,
+): boolean {
+  const msg = (body.error?.message ?? "").toLowerCase();
+  const apiStatus = (body.error?.status ?? "").toUpperCase();
+
+  if (httpStatus === 429 || httpStatus === 503) {
+    return true;
+  }
+  if (apiStatus === "UNAVAILABLE" || apiStatus === "RESOURCE_EXHAUSTED") {
+    return true;
+  }
+  if (msg.includes("high demand")) {
+    return true;
+  }
+  return false;
+}
+
+function overloadBackoffMs(attempt: number): number {
+  const baseMs = 2000 + attempt * 500;
+  const jitterMs = Math.random() * 3000;
+  return Math.min(baseMs + jitterMs, 5500);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 async function geminiGenerateJson(
   prompt: string,
   config: SummarizerConfig,
@@ -32,33 +73,45 @@ async function geminiGenerateJson(
   }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.25,
-      },
-    }),
-  });
+  let lastError: Error | undefined;
 
-  const body = (await response.json()) as {
-    error?: { message?: string };
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
+  for (let attempt = 0; attempt <= GEMINI_MAX_OVERLOAD_RETRIES; attempt++) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.25,
+        },
+      }),
+    });
 
-  if (!response.ok) {
-    throw new Error(body.error?.message ?? `Gemini API error (${response.status})`);
+    const body = (await response.json()) as GeminiErrorBody & {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+
+    if (response.ok) {
+      const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        throw new Error("Gemini returned empty response");
+      }
+      return JSON.parse(text) as unknown;
+    }
+
+    const message = body.error?.message ?? `Gemini API error (${response.status})`;
+
+    if (isGeminiOverloadError(response.status, body) && attempt < GEMINI_MAX_OVERLOAD_RETRIES) {
+      await sleep(overloadBackoffMs(attempt));
+      continue;
+    }
+
+    lastError = new Error(message);
+    break;
   }
 
-  const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error("Gemini returned empty response");
-  }
-
-  return JSON.parse(text) as unknown;
+  throw lastError ?? new Error("Gemini request failed");
 }
 
 export async function summarizeBatchWithGemini(

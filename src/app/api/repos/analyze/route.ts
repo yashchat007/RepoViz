@@ -4,7 +4,7 @@ import { analyzeRepository } from "@server/pipeline/analyze-repo";
 import { formatAnalyzeStreamError } from "@server/lib/analyze-stream-error";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const DEFAULT_REPO = "https://github.com/yashchat007/graphite";
 

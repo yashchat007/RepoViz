@@ -23,6 +23,9 @@ import { buildMockFileAnalysis } from "./mock-summary";
 
 export type AnalyzeYield = AnalyzeProgressEvent | RepoAnalysisResult;
 
+/** Parallel Gemini/mock summary batches (keep ≤5 to avoid rate spikes). */
+const SUMMARY_BATCH_CONCURRENCY = 4;
+
 function progress(
   stage: AnalyzeProgressEvent["stage"],
   message: string,
@@ -108,87 +111,62 @@ export async function* analyzeRepository(
     appConfig.limits.summarizerBatchSize,
   );
 
-  let batchIndex = 0;
-  for (const batch of batches) {
-    batchIndex += 1;
-    const batchPct = 35 + Math.floor((batchIndex / Math.max(batches.length, 1)) * 45);
+  const batchTotal = batches.length;
+  if (batchTotal > 0) {
     yield progress(
       "summarize",
       geminiLive
-        ? `Gemini batch ${batchIndex}/${batches.length}…`
-        : `Generating mock summaries ${batchIndex}/${batches.length}…`,
-      batchPct,
+        ? `Gemini: ${batchTotal} batches (up to ${SUMMARY_BATCH_CONCURRENCY} at a time)…`
+        : `Generating mock summaries: ${batchTotal} batches…`,
+      36,
     );
 
-    const prepared = batch.map(prepareFileForSummary);
+    let launchIndex = 0;
+    let completedCount = 0;
+    const active: Promise<{ batchIndex: number }>[] = [];
 
-    if (geminiLive) {
-      try {
-        const request = {
-          files: await Promise.all(
-            prepared.map(async (p) => {
-              if (p.chunks.length > 1) {
-                const chunkSummaries: string[] = [];
-                for (const chunk of p.chunks) {
-                  const one = await summarizeBatchWithGemini({
-                    files: [
-                      {
-                        ...p.input,
-                        content: chunk,
-                      },
-                    ],
-                  });
-                  chunkSummaries.push(one[0]?.summary ?? "");
-                }
-                const merged = await mergeChunkSummaries(p.input.path, chunkSummaries);
-                return {
-                  ...p.input,
-                  content: `${merged}\n\n${p.condensed.condensed}`,
-                };
-              }
-              return {
-                ...p.input,
-                content: p.condensed.condensed,
-              };
-            }),
-          ),
-        };
+    const removeFromActive = (p: Promise<{ batchIndex: number }>) => {
+      const idx = active.indexOf(p);
+      if (idx >= 0) {
+        active.splice(idx, 1);
+      }
+    };
 
-        const results = await summarizeBatchWithGemini(request);
-        for (const r of results) {
-          const analysis =
-            r.analysis ??
-            buildMockFileAnalysis(r.path, "", r.contentSha, allPaths);
-          await enrichWithParser(analysis, batch.find((b) => b.path === r.path)?.content ?? "");
-          analyses.set(r.path, analysis);
-          await persistCache(r.path, r.contentSha, analysis);
-        }
-      } catch (e) {
-        console.error("[repoviz] Gemini batch failed", e);
-        warnings.push(
-          `Gemini failed for a batch: ${e instanceof Error ? e.message : "unknown"}. Using mock summaries for that batch.`,
-        );
-        for (const p of prepared) {
-          const mock = buildMockFileAnalysis(
-            p.input.path,
-            p.input.content,
-            p.input.contentSha,
-            allPaths,
-          );
-          analyses.set(p.input.path, mock);
-        }
+    const launch = (batchIndex: number) => {
+      const batch = batches[batchIndex]!;
+      const task = summarizeOneBatch({
+        batch,
+        batchIndex,
+        geminiLive,
+        allPaths,
+        analyses,
+        warnings,
+      }).then(() => ({ batchIndex }));
+      active.push(task);
+      task.finally(() => removeFromActive(task));
+      return task;
+    };
+
+    while (launchIndex < batchTotal || active.length > 0) {
+      while (active.length < SUMMARY_BATCH_CONCURRENCY && launchIndex < batchTotal) {
+        launch(launchIndex);
+        launchIndex += 1;
       }
-    } else {
-      for (const p of prepared) {
-        const mock = buildMockFileAnalysis(
-          p.input.path,
-          p.input.content,
-          p.input.contentSha,
-          allPaths,
-        );
-        await enrichWithParser(mock, p.input.content);
-        analyses.set(p.input.path, mock);
+
+      if (active.length === 0) {
+        break;
       }
+
+      const { batchIndex: finishedIndex } = await Promise.race(active);
+      completedCount += 1;
+      const batchPct = 35 + Math.floor((completedCount / batchTotal) * 48);
+      yield progress(
+        "summarize",
+        geminiLive
+          ? `Gemini batch ${completedCount}/${batchTotal} done (#${finishedIndex + 1})`
+          : `Mock batch ${completedCount}/${batchTotal} done (#${finishedIndex + 1})`,
+        batchPct,
+      );
     }
   }
 
@@ -222,6 +200,95 @@ export async function* analyzeRepository(
 
   yield progress("done", "Analysis complete.", 100);
   yield result;
+}
+
+async function summarizeOneBatch({
+  batch,
+  batchIndex,
+  geminiLive,
+  allPaths,
+  analyses,
+  warnings,
+}: {
+  batch: SourceFileInput[];
+  batchIndex: number;
+  geminiLive: boolean;
+  allPaths: string[];
+  analyses: Map<string, GeminiFileAnalysis>;
+  warnings: string[];
+}): Promise<void> {
+  const prepared = batch.map(prepareFileForSummary);
+
+  if (geminiLive) {
+    try {
+      const request = {
+        files: await Promise.all(
+          prepared.map(async (p) => {
+            if (p.chunks.length > 1) {
+              const chunkSummaries: string[] = [];
+              for (const chunk of p.chunks) {
+                const one = await summarizeBatchWithGemini({
+                  files: [
+                    {
+                      ...p.input,
+                      content: chunk,
+                    },
+                  ],
+                });
+                chunkSummaries.push(one[0]?.summary ?? "");
+              }
+              const merged = await mergeChunkSummaries(p.input.path, chunkSummaries);
+              return {
+                ...p.input,
+                content: `${merged}\n\n${p.condensed.condensed}`,
+              };
+            }
+            return {
+              ...p.input,
+              content: p.condensed.condensed,
+            };
+          }),
+        ),
+      };
+
+      const results = await summarizeBatchWithGemini(request);
+      for (const r of results) {
+        const analysis =
+          r.analysis ??
+          buildMockFileAnalysis(r.path, "", r.contentSha, allPaths);
+        await enrichWithParser(analysis, batch.find((b) => b.path === r.path)?.content ?? "");
+        analyses.set(r.path, analysis);
+        await persistCache(r.path, r.contentSha, analysis);
+      }
+    } catch (e) {
+      console.error("[repoviz] Gemini batch failed", { batchIndex, error: e });
+      warnings.push(
+        `Gemini failed for a batch: ${e instanceof Error ? e.message : "unknown"}. Using mock summaries for that batch.`,
+      );
+      for (const p of prepared) {
+        const mock = buildMockFileAnalysis(
+          p.input.path,
+          p.input.content,
+          p.input.contentSha,
+          allPaths,
+        );
+        await enrichWithParser(mock, p.input.content);
+        analyses.set(p.input.path, mock);
+      }
+    }
+    return;
+  }
+
+  for (const p of prepared) {
+    const mock = buildMockFileAnalysis(
+      p.input.path,
+      p.input.content,
+      p.input.contentSha,
+      allPaths,
+    );
+    await enrichWithParser(mock, p.input.content);
+    analyses.set(p.input.path, mock);
+  }
 }
 
 async function enrichWithParser(
