@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ClassGraph } from "@shared/types";
@@ -38,6 +39,7 @@ function toRepoUrl(ownerRepo: string): string {
 }
 
 export function GraphWorkspace() {
+  const { isLoaded } = useAuth();
   const analysis = useRepoAnalysis();
   const [repoInput, setRepoInput] = useState(ownerRepoFromUrl(DEFAULT_REPO_URL));
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -47,10 +49,12 @@ export function GraphWorkspace() {
     void analysis.run(toRepoUrl(repoInput));
   }, [analysis, repoInput]);
 
+  const runInitialAnalysis = analysis.run;
+
   useEffect(() => {
-    void analysis.run(DEFAULT_REPO_URL);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
-  }, []);
+    if (!isLoaded) return;
+    void runInitialAnalysis(DEFAULT_REPO_URL);
+  }, [isLoaded, runInitialAnalysis]);
 
   const treeEntries = useMemo(
     () => analysis.treePaths.map((path) => ({ path })),
@@ -83,7 +87,7 @@ export function GraphWorkspace() {
           disabled={analyzing}
         />
         <div className="repoviz-canvas flex-1 min-h-0 flex flex-col">
-          <GraphErrorState message={analysis.phase.error.message} onRetry={runAnalysis} />
+          <GraphErrorState error={analysis.phase.error} onRetry={runAnalysis} />
         </div>
       </Shell>
     );
@@ -137,6 +141,7 @@ export function GraphWorkspace() {
             <GraphErrorState
               message="No analyzable source files found in this repository."
               onRetry={runAnalysis}
+              retryLabel="Dismiss"
             />
           )}
         </main>
