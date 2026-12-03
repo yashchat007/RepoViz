@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #f6f5f2;
+  --grid-dot: #d9dbe0;
+  --bg-panel: #ffffff;
+  --border-panel: #e4e6eb;
+
+  --file-fill: #efeaf6;
+  --file-border: #d8cfe6;
+  --file-pill-bg: #e6def2;
+  --file-pill-text: #5b4f73;
+  --edge: #a99bbf;
+
+  --class-fill: #eef1f4;
+  --class-border: #cbd2da;
+  --class-text: #3e4652;
+
+  --accent: #e8a87c;
+  --accent-glow: rgba(232, 168, 124, 0.28);
+
+  --text-primary: #111318;
+  --text-secondary: #5a6270;
+  --text-muted: #8e96a4;
+
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --accent-peach: var(--accent);
+  --panel-border: var(--border-panel);
+  --edge-stroke: var(--edge);
+}
+
+body {
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .repoviz-repo-field input {
+    letter-spacing: 0;
+  }
+
+  .repoviz-canvas {
+    position: relative;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(
+      circle,
+      var(--grid-dot) 1px,
+      transparent 1px
+    );
+    background-size: 20px 20px;
+  }
+
+  .repoviz-frosted {
+    background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+    border: 1px solid var(--border-panel);
+    backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 4px 16px rgba(15, 23, 42, 0.05);
+  }
+
+  .repoviz-node {
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 4px 12px -2px rgba(15, 23, 42, 0.05);
+  }
+
+  .repoviz-node:hover {
+    box-shadow:
+      0 2px 4px rgba(15, 23, 42, 0.05),
+      0 6px 16px -2px rgba(15, 23, 42, 0.07);
+  }
+
+  .repoviz-peach-button {
+    background: var(--accent);
+    color: var(--text-primary);
+    font-weight: 600;
+    border-radius: 10px;
+    transition: filter 0.15s ease;
+  }
+
+  .repoviz-peach-button:hover {
+    filter: brightness(1.03);
+  }
+
+  .repoviz-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+}
+
+.repoviz-flow .react-flow__controls-button {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  color: var(--text-primary);
+  fill: var(--text-primary);
+}
+
+.repoviz-flow .react-flow__edge-path {
+  stroke: var(--edge);
+}
+
+.repoviz-flow .react-flow__edge.dashed-file-class path {
+  stroke-dasharray: 6 5;
+  stroke: var(--edge);
+}
