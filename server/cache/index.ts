@@ -9,3 +9,9 @@ export {
   setCachedFileSummary,
   summaryCacheKey,
 } from "./summaries";
+export {
+  getCachedAnalysis,
+  setCachedAnalysis,
+  analysisCacheKey,
+} from "./analysis";
+export type { CachedFileAnalysis } from "./analysis";

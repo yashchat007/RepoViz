@@ -1,3 +1,7 @@
+import { getAppConfig } from "@server/config";
+
+import { buildFilePrompt } from "./gemini-prompts";
+import { parseGeminiBatchResponse, type GeminiBatchResponse } from "./schemas";
 import type {
   BatchSummaryRequest,
   BatchSummaryResult,
@@ -11,45 +15,122 @@ export class SummarizerConfigError extends Error {
   }
 }
 
-export class SummarizerNotImplementedError extends Error {
-  constructor() {
-    super("Gemini summarization is stubbed — wire GEMINI_API_KEY and implement API calls");
-    this.name = "SummarizerNotImplementedError";
+export function getSummarizerConfig(): SummarizerConfig | null {
+  const config = getAppConfig();
+  if (!config.gemini.configured || !config.gemini.apiKey) {
+    return null;
   }
+  return { apiKey: config.gemini.apiKey, model: config.gemini.model };
 }
 
-export function getSummarizerConfig(): SummarizerConfig {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new SummarizerConfigError("GEMINI_API_KEY is not set");
+async function geminiGenerateJson(
+  prompt: string,
+  config: SummarizerConfig,
+): Promise<unknown> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model ?? "gemini-2.0-flash")}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.25,
+      },
+    }),
+  });
+
+  const body = (await response.json()) as {
+    error?: { message?: string };
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+
+  if (!response.ok) {
+    throw new Error(body.error?.message ?? `Gemini API error (${response.status})`);
   }
-  return { apiKey, model: process.env.GEMINI_MODEL ?? "gemini-2.0-flash" };
+
+  const text = body.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    throw new Error("Gemini returned empty response");
+  }
+
+  return JSON.parse(text) as unknown;
 }
 
-const BEGINNER_PROMPT = `Explain what this source file does in 2-4 simple sentences for a beginner developer. Mention the main responsibility and how it connects to the rest of an app.`;
-
-/**
- * Calls Gemini for one batch (~10 files).
- * TODO: Implement @google/generative-ai or AI SDK call with structured output.
- */
 export async function summarizeBatchWithGemini(
-  _request: BatchSummaryRequest,
-  _config?: SummarizerConfig,
+  request: BatchSummaryRequest,
+  config?: SummarizerConfig,
 ): Promise<BatchSummaryResult[]> {
-  throw new SummarizerNotImplementedError();
+  const active = config ?? getSummarizerConfig();
+  if (!active) {
+    throw new SummarizerConfigError("GEMINI_API_KEY is not configured");
+  }
+
+  const prompt = buildBatchAnalysisPrompt(request);
+  const raw = await geminiGenerateJson(prompt, active);
+  const parsed = parseGeminiBatchResponse(raw);
+
+  return parsed.files.map((f) => ({
+    path: f.path,
+    contentSha: request.files.find((x) => x.path === f.path)?.contentSha ?? "",
+    summary: f.summary,
+    analysis: f,
+  }));
 }
 
-export function buildFilePrompt(path: string, code: string): string {
-  return `${BEGINNER_PROMPT}\n\nFilename: ${path}\n\n\`\`\`\n${code}\n\`\`\``;
+function buildBatchAnalysisPrompt(request: BatchSummaryRequest): string {
+  const fileBlocks = request.files
+    .map(
+      (f) =>
+        `### ${f.path}\n\`\`\`\n${f.content.slice(0, 8000)}\n\`\`\``,
+    )
+    .join("\n\n");
+
+  return `You are helping beginners understand a GitHub repository. Analyze each file below.
+
+Return JSON only, matching this schema:
+{
+  "files": [
+    {
+      "path": "string (exact path from input)",
+      "summary": "2-4 beginner-friendly sentences",
+      "bullets": ["what it does 1", "what it does 2"],
+      "category": "short tag like UI, API, AUTH, STATE, DB",
+      "connections": [{ "targetPath": "other/file.ts", "verb": "imports|renders|fetches|authorizes|calls" }],
+      "classes": [{ "name": "ClassName", "description": "one line", "calls": ["OtherClass"] }]
+    }
+  ]
 }
 
-/**
- * Map-reduce merge step after chunk summaries.
- * TODO: Single Gemini call to merge chunk summaries into one file summary.
- */
+Rules:
+- Use only target paths that appear in this batch or plausible repo-relative paths.
+- Verb labels must be one of: imports, renders, fetches, authorizes, calls.
+- Keep class names aligned with code when possible.
+
+Files:
+${fileBlocks}`;
+}
+
 export async function mergeChunkSummaries(
-  _path: string,
-  _chunkSummaries: string[],
+  path: string,
+  chunkSummaries: string[],
+  config?: SummarizerConfig,
 ): Promise<string> {
-  throw new SummarizerNotImplementedError();
+  const active = config ?? getSummarizerConfig();
+  if (!active) {
+    return chunkSummaries.join(" ");
+  }
+
+  const prompt = `Merge these partial summaries of ${path} into one beginner-friendly paragraph (2-4 sentences). Return JSON: {"summary":"..."}
+
+Chunks:
+${chunkSummaries.map((c, i) => `${i + 1}. ${c}`).join("\n")}`;
+
+  const raw = (await geminiGenerateJson(prompt, active)) as { summary?: string };
+  return raw.summary ?? chunkSummaries.join(" ");
 }
+
+export { buildFilePrompt };
+
+export type { GeminiBatchResponse };

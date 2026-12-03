@@ -13,7 +13,7 @@ import type {
 const GITHUB_API_BASE = "https://api.github.com";
 
 export interface GitHubClientOptions {
-  accessToken: string;
+  accessToken?: string;
 }
 
 export interface GitHubRequestResult<T> {
@@ -30,15 +30,17 @@ export class GitHubClient {
   ): Promise<GitHubRequestResult<T>> {
     const url = path.startsWith("http") ? path : `${GITHUB_API_BASE}${path}`;
 
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${this.options.accessToken}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(init?.headers ?? {}),
-      },
-    });
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+
+    if (this.options.accessToken) {
+      headers.Authorization = `Bearer ${this.options.accessToken}`;
+    }
+
+    const response = await fetch(url, { ...init, headers });
 
     const rateLimit = parseGitHubRateLimit(response.headers);
     const text = await response.text();
@@ -102,4 +104,8 @@ export function parseGitHubRepoUrl(repoUrl: string): GitHubRepoRef {
   }
 
   return { owner: parts[0]!, repo: parts[1]!.replace(/\.git$/, "") };
+}
+
+export function createGitHubClient(accessToken?: string): GitHubClient {
+  return new GitHubClient({ accessToken });
 }

@@ -1,5 +1,13 @@
 export { getGitHubAccessTokenForUser } from "./auth";
-export { GitHubClient, parseGitHubRepoUrl } from "./client";
+export {
+  GitHubClient,
+  createGitHubClient,
+  parseGitHubRepoUrl,
+} from "./client";
+export { fetchRepoSourceFiles } from "./ingest";
+export type { RepoFileBlob } from "./ingest";
+export { shouldIncludeRepoPath } from "./filters";
+export { resolveGitHubClientForRequest } from "./resolve-client";
 export {
   GitHubApiError,
   GitHubAuthError,

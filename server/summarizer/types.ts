@@ -19,10 +19,13 @@ export interface BatchSummaryRequest {
   files: SourceFileInput[];
 }
 
+import type { GeminiFileAnalysis } from "./schemas";
+
 export interface BatchSummaryResult {
   path: string;
   contentSha: string;
   summary: string;
+  analysis?: GeminiFileAnalysis;
 }
 
 export interface SummarizerConfig {

@@ -2,12 +2,13 @@ export { summarizeFilesInBatches, chunkFilesForBatching, prepareFileForSummary }
 export { condenseFileContent, splitIntoChunks, MAX_CHARS_PER_FILE } from "./condense";
 export {
   SummarizerConfigError,
-  SummarizerNotImplementedError,
   buildFilePrompt,
   getSummarizerConfig,
   mergeChunkSummaries,
   summarizeBatchWithGemini,
 } from "./gemini";
+export { parseGeminiBatchResponse } from "./schemas";
+export type { GeminiFileAnalysis, GeminiBatchResponse } from "./schemas";
 export type {
   BatchSummaryRequest,
   BatchSummaryResult,
