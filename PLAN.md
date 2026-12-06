@@ -13,6 +13,7 @@ A web app where you paste any GitHub repo link and get an interactive, beginner-
 
 ## 3. Two-layer visualization
 - **Layer 1, files:** every file is a node, with verb-labeled arrows between them (renders, fetches, authorizes). Built with React Flow. Clicking through to the code is kept.
+- **Layout:** ELK layered layout (left → right flow: entry/UI → hooks → client → API → data), folder clusters, async memoized positions; class subgraph laid out when a file is selected.
 - **Layer 2, classes:** click a file to open its class-level diagram. Each class gets a one-line description, with call connections between classes.
 - **Phase 1** ships both layers. **Phase 2** makes the class call graph more reliable by choosing between parser and Gemini extraction.
 

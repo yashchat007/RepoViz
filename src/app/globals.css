@@ -1,0 +1,304 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --text-ui: 14px;
+  --text-body: 15px;
+  --text-meta: 12px;
+
+  --bg-canvas: #11130e;
+  --bg-deep: #0f110c;
+  --bg-surface: #14160f;
+  --bg-surface-2: #171912;
+  --bg-surface-3: #1a1d14;
+
+  --bg-panel: rgba(20, 22, 15, 0.78);
+  --border-panel: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+
+  --accent: #c0f046;
+  --accent-dim: #bff14a;
+  --accent-bright: #d4ff52;
+  --accent-on: #0b0c09;
+  --accent-glow: rgba(192, 240, 70, 0.42);
+
+  --file-fill: #181a13;
+  --file-border: rgba(255, 255, 255, 0.12);
+  --file-pill-bg: rgba(192, 240, 70, 0.12);
+  --file-pill-text: #c0f046;
+  --edge: rgba(192, 240, 70, 0.52);
+  --edge-bright: rgba(212, 255, 82, 0.98);
+
+  --class-fill: #161810;
+  --class-border: rgba(255, 255, 255, 0.11);
+  --class-text: #f2f3ee;
+
+  --text-primary: #f2f3ee;
+  --text-secondary: #c4c9bc;
+  --text-muted: #949b8e;
+
+  --grid-dot: rgba(192, 240, 70, 0.04);
+
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --panel-border: var(--border-panel);
+  --edge-stroke: var(--edge);
+}
+
+body {
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 120% 80% at 20% 85%, rgba(76, 120, 48, 0.22), transparent 55%),
+    radial-gradient(ellipse 90% 60% at 85% 15%, rgba(60, 100, 70, 0.12), transparent 50%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, #14160f 0%, #11130e 45%, #0f110c 100%);
+}
+
+.font-mono {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-serif-display {
+  font-family: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  font-style: italic;
+}
+
+@layer components {
+  .repoviz-repo-field input {
+    letter-spacing: 0;
+    font-size: 14px;
+  }
+
+  .repoviz-canvas {
+    position: relative;
+    background-color: transparent;
+    background-image: radial-gradient(
+      circle,
+      var(--grid-dot) 1px,
+      transparent 1px
+    );
+    background-size: 24px 24px;
+  }
+
+  .repoviz-canvas::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: radial-gradient(
+      ellipse 68% 58% at 52% 48%,
+      rgba(15, 17, 12, 0.48) 0%,
+      rgba(15, 17, 12, 0.18) 50%,
+      transparent 100%
+    );
+  }
+
+  .repoviz-graph-surface::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(
+      ellipse 70% 62% at 50% 46%,
+      rgba(15, 17, 12, 0.52) 0%,
+      rgba(15, 17, 12, 0.15) 58%,
+      transparent 100%
+    );
+  }
+
+  .repoviz-canvas > * {
+    position: relative;
+    z-index: 2;
+  }
+
+  .repoviz-frosted {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .repoviz-node {
+    box-shadow: none;
+  }
+
+  .repoviz-lime-button {
+    background: var(--accent);
+    color: var(--accent-on);
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 9999px;
+    transition: filter 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .repoviz-lime-button:hover {
+    filter: brightness(1.04);
+    box-shadow: 0 0 20px rgba(192, 240, 70, 0.25);
+  }
+
+  .repoviz-lime-button:disabled {
+    opacity: 0.45;
+    filter: none;
+    box-shadow: none;
+  }
+
+  .repoviz-peach-button {
+    @apply repoviz-lime-button;
+  }
+
+  .repoviz-section-label {
+    font-family: var(--font-geist-mono), ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+    color: var(--text-muted);
+  }
+
+  .repoviz-mono-chip {
+    font-family: var(--font-geist-mono), ui-monospace, monospace;
+    font-size: 12px;
+    text-transform: lowercase;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    border: 1px solid var(--border-panel);
+    border-radius: 9999px;
+    padding: 3px 10px;
+    background: rgba(17, 19, 14, 0.72);
+  }
+
+  .repoviz-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+    flex-shrink: 0;
+  }
+
+  .repoviz-icon-button {
+    @apply h-9 w-9 inline-flex items-center justify-center rounded-xl border border-[var(--border-panel)] text-[14px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(255,255,255,0.05)] transition-colors;
+  }
+
+  .repoviz-icon-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .repoviz-ghost-button {
+    @apply font-mono text-[12px] lowercase text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1 rounded-full border border-[var(--border-panel)];
+  }
+
+  .repoviz-lime-button:focus-visible {
+    outline: 2px solid var(--accent-bright);
+    outline-offset: 2px;
+  }
+}
+
+:focus-visible {
+  outline-color: var(--accent);
+}
+
+.repoviz-flow .react-flow__controls-button {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-panel);
+  color: var(--text-primary);
+  fill: var(--text-primary);
+}
+
+.repoviz-flow .react-flow__edge-path {
+  stroke: var(--edge-stroke);
+}
+
+.repoviz-flow .react-flow__edge.dashed-file-class path {
+  stroke-dasharray: 6 5;
+  stroke: var(--edge);
+}
+
+.repoviz-node-ghost {
+  box-shadow: inset 0 0 0 1px rgba(192, 240, 70, 0.08);
+}
+
+.repoviz-node-interactive {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.repoviz-node-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.repoviz-node-selected {
+  box-shadow: 0 0 0 1px rgba(192, 240, 70, 0.35);
+}
+
+.repoviz-node-ready {
+  animation: repoviz-node-lightup 0.55s ease-out;
+}
+
+@keyframes repoviz-node-lightup {
+  from {
+    box-shadow: 0 0 0 rgba(192, 240, 70, 0);
+    transform: scale(0.97);
+  }
+  to {
+    box-shadow: 0 0 28px rgba(192, 240, 70, 0.22);
+    transform: scale(1);
+  }
+}
+
+@keyframes repoviz-edge-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.repoviz-edge-wire--draw {
+  animation: repoviz-edge-draw 1.1s ease-out forwards;
+}
+
+@keyframes repoviz-timeline-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(192, 240, 70, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(192, 240, 70, 0);
+  }
+}
+
+.repoviz-timeline-pulse {
+  animation: repoviz-timeline-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repoviz-node-ready,
+  .repoviz-edge-wire--draw,
+  .repoviz-timeline-pulse {
+    animation: none;
+  }
+}

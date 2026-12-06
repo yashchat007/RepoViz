@@ -1,0 +1,10 @@
+---
+description: Mandatory Cursor agent model settings for RepoViz
+alwaysApply: true
+---
+
+# Composer 2.5 — normal mode only
+
+**All coding agents on yashchat007/RepoViz must use Composer 2.5 in NORMAL mode, not fast mode.**
+
+When spawning subagents or cloud agents for this repo, enforce the same rule in task prompts and `AGENTS.md`.
