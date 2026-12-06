@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts server/summarizer/output-budget.test.ts server/pipeline/file-coverage.test.ts server/pipeline/validate-analysis.test.ts server/pipeline/import-heuristics.test.ts shared/repo-paths.test.ts shared/validation/analyze.test.ts"
+    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts server/summarizer/output-budget.test.ts server/pipeline/file-coverage.test.ts server/pipeline/validate-analysis.test.ts server/pipeline/import-heuristics.test.ts src/lib/graph/cluster-edge-display.test.ts src/lib/graph-layout/import-graph-communities.test.ts shared/repo-paths.test.ts shared/validation/analyze.test.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.13",

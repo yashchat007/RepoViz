@@ -11,14 +11,44 @@ export type ClusterBundleEdge = {
   targetCluster: string;
 };
 
+function longestCommonDir(paths: string[]): string {
+  if (paths.length === 0) return "";
+  const split = paths.map((p) => p.split("/"));
+  const minLen = Math.min(...split.map((s) => s.length));
+  const parts: string[] = [];
+  for (let i = 0; i < minLen - 1; i++) {
+    const seg = split[0]![i];
+    if (split.every((s) => s[i] === seg)) parts.push(seg);
+    else break;
+  }
+  return parts.join("/");
+}
+
 export function clusterLabelForPaths(members: string[]): string {
   const text = members.join("\n").toLowerCase();
   if (/(^|\/)shared\/sync|sync-/.test(text)) return "sync";
+  if (/(^|\/)stopwatch|stop-watch/.test(text)) return "stopwatch";
   if (/(^|\/)src\/hooks|\/hooks\//.test(text)) return "hooks";
-  if (/(^|\/)components\//.test(text)) return "ui components";
+  if (/(^|\/)components\//.test(text)) return "ui";
   if (/(^|\/)server\//.test(text)) return "server";
   if (/(^|\/)api\//.test(text)) return "api";
-  if (/(^|\/)src\//.test(text)) return "app src";
+
+  const lcp = longestCommonDir(members);
+  if (lcp) {
+    const leaf = lcp.split("/").pop() ?? lcp;
+    if (leaf && leaf.length < 24) return leaf.toLowerCase();
+  }
+
+  const dirCounts = new Map<string, number>();
+  for (const p of members) {
+    const dir = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : p;
+    dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1);
+  }
+  const topDir = [...dirCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  if (topDir && topDir[1] >= 2) {
+    const leaf = topDir[0].split("/").pop() ?? topDir[0];
+    return leaf.toLowerCase();
+  }
 
   const segCounts = new Map<string, number>();
   for (const p of members) {

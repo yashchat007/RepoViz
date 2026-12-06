@@ -6,6 +6,14 @@ import {
   type ClusterBundleEdge,
 } from "@/lib/graph/cluster-edge-display";
 
+import {
+  crossClusterWeights,
+  detectImportCommunities,
+  packClustersOnGrid,
+  pairsToWeightedEdges,
+  TARGET_CLUSTER_MAX,
+} from "./import-graph-communities";
+
 import { FILE_NODE_HEIGHT, FILE_NODE_WIDTH } from "./file-node-chrome";
 
 export { FILE_NODE_HEIGHT, FILE_NODE_WIDTH };
@@ -24,10 +32,9 @@ export type FileLayoutResult = {
   bundleEdges: ClusterBundleEdge[];
 };
 
-const MIN_NODE_GAP_X = 48;
-const MIN_NODE_GAP_Y = 44;
-const COMPONENT_GAP = 140;
-const TARGET_ASPECT = 1.35;
+const MIN_NODE_GAP_X = 36;
+const MIN_NODE_GAP_Y = 32;
+const CLUSTER_GAP = 120;
 
 type Pair = { source: string; target: string };
 
@@ -123,7 +130,7 @@ function bfsDepth(
 function deOverlap(positions: Map<string, LayoutPoint>, ids: string[]): void {
   const minW = FILE_NODE_WIDTH + MIN_NODE_GAP_X;
   const minH = FILE_NODE_HEIGHT + MIN_NODE_GAP_Y;
-  for (let iter = 0; iter < 48; iter++) {
+  for (let iter = 0; iter < 40; iter++) {
     let moved = false;
     for (let i = 0; i < ids.length; i++) {
       for (let j = i + 1; j < ids.length; j++) {
@@ -154,21 +161,21 @@ function deOverlap(positions: Map<string, LayoutPoint>, ids: string[]): void {
   }
 }
 
-function layoutComponent(
+function layoutSmallGroup(
   members: string[],
   pairs: Pair[],
 ): { positions: Map<string, LayoutPoint>; width: number; height: number } {
   const positions = new Map<string, LayoutPoint>();
   if (members.length === 1) {
     positions.set(members[0]!, { x: 0, y: 0 });
-    return { positions, width: FILE_NODE_WIDTH, height: FILE_NODE_HEIGHT };
+    return { positions, width: FILE_NODE_WIDTH + 24, height: FILE_NODE_HEIGHT + 36 };
   }
 
   const hub = hubForComponent(members, pairs);
   const depth = bfsDepth(hub, members, pairs);
   const byLevel = new Map<number, string[]>();
   for (const m of members) {
-    const d = Math.min(depth.get(m) ?? 999, 12);
+    const d = Math.min(depth.get(m) ?? 999, 4);
     const list = byLevel.get(d) ?? [];
     list.push(m);
     byLevel.set(d, list);
@@ -177,17 +184,21 @@ function layoutComponent(
 
   positions.set(hub, { x: 0, y: 0 });
 
-  const ringStep = Math.max(FILE_NODE_WIDTH, FILE_NODE_HEIGHT) + 52;
+  const compact = members.length <= TARGET_CLUSTER_MAX;
+  const ringStep = compact
+    ? Math.max(FILE_NODE_WIDTH, FILE_NODE_HEIGHT) * 0.62 + 28
+    : Math.max(FILE_NODE_WIDTH, FILE_NODE_HEIGHT) + 44;
+
   for (const [level, nodes] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
     if (level === 0) continue;
     const radius = ringStep * level;
     const count = nodes.length;
     for (let i = 0; i < count; i++) {
       const id = nodes[i]!;
-      const angle = (2 * Math.PI * i) / count - Math.PI / 2 + level * 0.11;
+      const angle = (2 * Math.PI * i) / count - Math.PI / 2 + level * 0.09;
       positions.set(id, {
         x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius * 0.82,
+        y: Math.sin(angle) * radius * 0.78,
       });
     }
   }
@@ -206,92 +217,123 @@ function layoutComponent(
     maxY = Math.max(maxY, p.y + FILE_NODE_HEIGHT);
   }
 
+  const padX = compact ? 10 : 14;
+  const padTop = compact ? 22 : 26;
   for (const id of members) {
     const p = positions.get(id)!;
     positions.set(id, {
-      x: p.x - minX + 12,
-      y: p.y - minY + 28,
+      x: p.x - minX + padX,
+      y: p.y - minY + padTop,
     });
   }
 
-  const width = maxX - minX + 24;
-  const height = maxY - minY + 40;
+  const width = maxX - minX + padX * 2;
+  const height = maxY - minY + padTop + 14;
   return { positions, width, height };
 }
 
-function packComponents(
-  comps: { positions: Map<string, LayoutPoint>; width: number; height: number; key: string }[],
+function packClustersWithAffinity(
+  comps: {
+    positions: Map<string, LayoutPoint>;
+    width: number;
+    height: number;
+    key: string;
+  }[],
+  grid: Map<string, { col: number; row: number }>,
 ): Map<string, LayoutPoint> {
   if (comps.length === 0) return new Map();
 
-  const n = comps.length;
-  const cols = Math.max(1, Math.ceil(Math.sqrt(n * TARGET_ASPECT)));
-  const rows = Math.ceil(n / cols);
+  const byKey = new Map(comps.map((c) => [c.key, c]));
+  const cells = [...grid.entries()].sort((a, b) => a[1].row - b[1].row || a[1].col - b[1].col);
 
-  const colWidths = Array.from({ length: cols }, () => 0);
-  const rowHeights = Array.from({ length: rows }, () => 0);
+  const colWidths = new Map<number, number>();
+  const rowHeights = new Map<number, number>();
 
-  for (let i = 0; i < n; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    colWidths[col] = Math.max(colWidths[col]!, comps[i]!.width);
-    rowHeights[row] = Math.max(rowHeights[row]!, comps[i]!.height);
+  for (const [key, cell] of cells) {
+    const comp = byKey.get(key);
+    if (!comp) continue;
+    colWidths.set(cell.col, Math.max(colWidths.get(cell.col) ?? 0, comp.width));
+    rowHeights.set(cell.row, Math.max(rowHeights.get(cell.row) ?? 0, comp.height));
   }
 
-  const colX: number[] = [];
+  const cols = [...colWidths.keys()].sort((a, b) => a - b);
+  const rows = [...rowHeights.keys()].sort((a, b) => a - b);
+
+  const colX = new Map<number, number>();
   let x = 0;
-  for (let c = 0; c < cols; c++) {
-    colX.push(x);
-    x += colWidths[c]! + COMPONENT_GAP;
+  for (const c of cols) {
+    colX.set(c, x);
+    x += (colWidths.get(c) ?? 0) + CLUSTER_GAP;
   }
-  const rowY: number[] = [];
+  const rowY = new Map<number, number>();
   let y = 0;
-  for (let r = 0; r < rows; r++) {
-    rowY.push(y);
-    y += rowHeights[r]! + COMPONENT_GAP;
+  for (const r of rows) {
+    rowY.set(r, y);
+    y += (rowHeights.get(r) ?? 0) + CLUSTER_GAP;
   }
 
   const merged = new Map<string, LayoutPoint>();
-  for (let i = 0; i < n; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const originX = colX[col]!;
-    const originY = rowY[row]!;
-    for (const [id, local] of comps[i]!.positions.entries()) {
+  for (const [key, cell] of cells) {
+    const comp = byKey.get(key);
+    if (!comp) continue;
+    const originX = colX.get(cell.col) ?? 0;
+    const originY = rowY.get(cell.row) ?? 0;
+    for (const [id, local] of comp.positions.entries()) {
       merged.set(id, { x: originX + local.x, y: originY + local.y });
     }
   }
   return merged;
 }
 
-/** Deterministic import-graph layout: components packed with hub-centric radial rings. */
+/** Import-graph layout: community islands (3–8 files) packed by cross-link affinity. */
 export function layoutFileGraphConnectionDriven(
   graph: FileGraph,
   nodeList: FileGraphNode[],
 ): FileLayoutResult {
   const nodeIds = nodeList.map((n) => n.id);
   const pairs = layoutEdgesForClustering(graph.edges);
+  const weighted = pairsToWeightedEdges(pairs);
   const components = connectedComponents(nodeIds, pairs);
 
   const nodeClusterKey = new Map<string, string>();
   const hubByCluster = new Map<string, string>();
+  const laidOut: {
+    positions: Map<string, LayoutPoint>;
+    width: number;
+    height: number;
+    key: string;
+    label: string;
+  }[] = [];
 
-  const laidOut = components.map((members, index) => {
-    const clusterKey = `cc-${index}-${members[0]}`;
-    const hub = hubForComponent(members, pairs);
-    hubByCluster.set(clusterKey, hub);
-    for (const m of members) nodeClusterKey.set(m, clusterKey);
-    const { positions, width, height } = layoutComponent(members, pairs);
-    return {
-      positions,
-      width,
-      height,
-      key: clusterKey,
-      label: clusterLabelForPaths(members),
-    };
-  });
+  let clusterIndex = 0;
+  for (let ci = 0; ci < components.length; ci++) {
+    const cc = components[ci]!;
+    const subgroups = detectImportCommunities(cc, weighted);
+    for (const members of subgroups) {
+      const clusterKey = `island-${clusterIndex++}-${members[0]}`;
+      const hub = hubForComponent(members, pairs);
+      hubByCluster.set(clusterKey, hub);
+      for (const m of members) nodeClusterKey.set(m, clusterKey);
+      const { positions, width, height } = layoutSmallGroup(members, pairs);
+      laidOut.push({
+        positions,
+        width,
+        height,
+        key: clusterKey,
+        label: clusterLabelForPaths(members),
+      });
+    }
+  }
 
-  const positions = packComponents(laidOut);
+  const clusterKeys = laidOut.map((c) => c.key);
+  const clusterSize = new Map(clusterKeys.map((k) => [k, 0]));
+  for (const k of nodeClusterKey.values()) {
+    clusterSize.set(k, (clusterSize.get(k) ?? 0) + 1);
+  }
+
+  const affinities = crossClusterWeights(clusterKeys, nodeClusterKey, weighted);
+  const grid = packClustersOnGrid(clusterKeys, affinities, clusterSize);
+  const positions = packClustersWithAffinity(laidOut, grid);
 
   let globalMinX = Infinity;
   let globalMinY = Infinity;
@@ -327,10 +369,10 @@ export function layoutFileGraphConnectionDriven(
     if (!Number.isFinite(minX)) continue;
     const key = `cluster:${comp.key}`;
     clusterBounds.set(key, {
-      x: minX - 24,
-      y: minY - 36,
-      width: maxX - minX + 48,
-      height: maxY - minY + 52,
+      x: minX - 20,
+      y: minY - 32,
+      width: maxX - minX + 40,
+      height: maxY - minY + 48,
       label: comp.label,
     });
   }
@@ -341,14 +383,12 @@ export function layoutFileGraphConnectionDriven(
     hubByCluster,
   );
 
-  const mainComponent =
-    components.reduce((best, cur) => (cur.length > best.length ? cur : best), components[0] ?? []) ??
-    [];
+  const fitNodeIds = [...nodeIds].sort();
 
   return {
     positions,
     clusterBounds,
-    fitNodeIds: mainComponent.length > 0 ? [...mainComponent].sort() : nodeIds,
+    fitNodeIds,
     nodeClusterKey,
     hubByCluster,
     bundleEdges,
