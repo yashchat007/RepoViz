@@ -3,7 +3,6 @@
 import {
   type Edge,
   type Node,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -34,12 +33,6 @@ import { FileNode } from "./nodes/file-node";
 
 const nodeTypes = { file: FileNode, class: ClassNode, cluster: ClusterNode };
 const edgeTypes = { flow: FlowEdge, dashed: DashedEdge };
-
-function emitGraphInteract(active: boolean) {
-  window.dispatchEvent(
-    new CustomEvent("repoviz-graph-interacting", { detail: { active } }),
-  );
-}
 
 interface DualGraphLayerProps {
   fileGraph: FileGraph;
@@ -326,7 +319,7 @@ function DualGraphInner({
           entry → ui → hooks → client → api → data
         </span>
         {focusLocked && (
-          <span className="repoviz-mono-chip text-[9px] pointer-events-auto">focus · esc</span>
+          <span className="repoviz-mono-chip text-[9px] pointer-events-auto">selection zoom · esc</span>
         )}
       </div>
       <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[50%]">
@@ -376,8 +369,6 @@ function DualGraphInner({
             onSelectStable(node.data.path);
           }
         }}
-        onMoveStart={() => emitGraphInteract(true)}
-        onMoveEnd={() => emitGraphInteract(false)}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
@@ -388,13 +379,6 @@ function DualGraphInner({
         className="repoviz-flow bg-transparent"
         defaultEdgeOptions={{ type: "flow" }}
       >
-        <MiniMap
-          className="!bg-[rgba(17,19,14,0.85)] !border-[var(--border-panel)]"
-          maskColor="rgba(11,12,9,0.72)"
-          nodeColor="#c0f046"
-          pannable
-          zoomable
-        />
       </ReactFlow>
       {computing && !layout && (
         <div className="absolute inset-0 flex items-center justify-center text-[13px] text-[var(--text-muted)] pointer-events-none">

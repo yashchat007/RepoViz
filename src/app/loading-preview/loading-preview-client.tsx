@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 
 import { AnalyzeLoadingScreen } from "@/components/graph/analyze-loading-screen";
-import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import type { FileGraph } from "@shared/types";
 
 export function LoadingPreviewClient() {
@@ -41,7 +40,6 @@ export function LoadingPreviewClient() {
 
   return (
     <div className="min-h-screen flex flex-col relative bg-[var(--bg-canvas)]">
-      <AmbientSwirl vivid />
       <main className="relative z-[1] flex-1 min-h-0 m-2 rounded-2xl border border-[var(--border-panel)] overflow-hidden">
         <AnalyzeLoadingScreen
           progress={{

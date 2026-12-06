@@ -4,9 +4,7 @@ import { useEffect } from "react";
 
 export type WorkspaceShortcutHandlers = {
   onFocusRepo: () => void;
-  onToggleHelp: () => void;
   onEscape: () => void;
-  onToggleFocusMode: () => void;
 };
 
 export function useWorkspaceShortcuts(handlers: WorkspaceShortcutHandlers) {
@@ -28,12 +26,6 @@ export function useWorkspaceShortcuts(handlers: WorkspaceShortcutHandlers) {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handlers.onFocusRepo();
-      } else if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
-        e.preventDefault();
-        handlers.onToggleHelp();
-      } else if (e.key === "f" && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        handlers.onToggleFocusMode();
       }
     };
 

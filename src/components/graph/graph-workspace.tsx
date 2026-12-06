@@ -1,30 +1,52 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ClassGraph } from "@shared/types";
 
-import { AnalyzeLoadingScreen } from "@/components/graph/analyze-loading-screen";
-import { GraphFileSearch } from "@/components/graph/graph-file-search";
-import { RepoOverviewPanel } from "@/components/layout/repo-overview-panel";
 import { relationsForPath } from "@/lib/graph/file-relations";
-import { BottomHud } from "@/components/layout/bottom-hud";
 import { CollapsibleFileTree } from "@/components/layout/collapsible-file-tree";
 import { InspectorPanel } from "@/components/layout/inspector-panel";
-import { KeyboardShortcutsSheet } from "@/components/layout/keyboard-shortcuts-sheet";
 import { NoticesChip } from "@/components/layout/notices-chip";
 import { RepoSelector } from "@/components/layout/repo-selector";
 import { TopBarActions } from "@/components/layout/top-bar-actions";
-import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { Logo } from "@/components/ui/logo";
+import { PanelErrorBoundary } from "@/components/ui/panel-error-boundary";
 import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
 import { useResizableWidth } from "@/hooks/use-resizable-width";
 import { useWorkspaceShortcuts } from "@/hooks/use-workspace-shortcuts";
 import { collectWorkspaceNotices } from "@/lib/workspace-notices";
 
-import { DualGraphLayer } from "./dual-graph-layer";
 import { GraphEmptyPrompt } from "./graph-empty-prompt";
 import { GraphErrorState } from "./graph-error-state";
+import { GraphFileSearch } from "./graph-file-search";
+
+const DualGraphLayer = dynamic(
+  () => import("./dual-graph-layer").then((m) => ({ default: m.DualGraphLayer })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 min-h-[12rem] repoviz-frosted m-1 rounded-2xl border border-[var(--border-panel)] animate-pulse" />
+    ),
+  },
+);
+
+const AnalyzeLoadingScreen = dynamic(
+  () =>
+    import("./analyze-loading-screen").then((m) => ({
+      default: m.AnalyzeLoadingScreen,
+    })),
+  { ssr: false },
+);
+
+const RepoOverviewPanel = dynamic(
+  () =>
+    import("@/components/layout/repo-overview-panel").then((m) => ({
+      default: m.RepoOverviewPanel,
+    })),
+  { ssr: false },
+);
 
 function toRepoUrl(ownerRepo: string): string {
   const trimmed = ownerRepo.trim();
@@ -39,10 +61,7 @@ export function GraphWorkspace() {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [showAllEdges, setShowAllEdges] = useState(false);
   const [layoutRevision, setLayoutRevision] = useState(0);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
 
   const treeResize = useResizableWidth("repoviz-tree-width", 232, 180, 360);
 
@@ -113,7 +132,6 @@ export function GraphWorkspace() {
         return;
       }
       setSelectedPath(path);
-      setInspectorOpen(true);
       bumpLayout();
     },
     [analyzing, bumpLayout, loadingMeta],
@@ -121,19 +139,15 @@ export function GraphWorkspace() {
 
   const handleCloseInspector = useCallback(() => {
     setSelectedPath(null);
-    setInspectorOpen(false);
     bumpLayout();
   }, [bumpLayout]);
 
   useWorkspaceShortcuts({
     onFocusRepo: () => repoInputRef.current?.focus(),
-    onToggleHelp: () => setShortcutsOpen((v) => !v),
     onEscape: () => {
-      setShortcutsOpen(false);
       setMobileTreeOpen(false);
       if (selectedPath) handleCloseInspector();
     },
-    onToggleFocusMode: () => setFocusMode((v) => !v),
   });
 
   const readyCount = loadingMeta?.readyPaths.size ?? 0;
@@ -146,7 +160,7 @@ export function GraphWorkspace() {
   );
 
   return (
-    <Shell>
+    <div className="min-h-screen flex flex-col bg-transparent text-[var(--text-primary)] relative">
       <WorkspaceHeader
         repoInputRef={repoInputRef}
         repoInput={repoInput}
@@ -156,50 +170,46 @@ export function GraphWorkspace() {
         notices={notices}
         onCancel={analyzing ? analysis.cancel : undefined}
         onOpenTree={() => setMobileTreeOpen(true)}
-        onOpenHelp={() => setShortcutsOpen(true)}
-        focusMode={focusMode}
-        onToggleFocusMode={() => setFocusMode((v) => !v)}
       />
 
-      <KeyboardShortcutsSheet
-        open={shortcutsOpen}
-        onClose={() => setShortcutsOpen(false)}
-      />
-
-      <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative">
+      <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative z-[1]">
         <div className="flex flex-1 min-h-0 w-full">
-          <CollapsibleFileTree
-            entries={treeEntries}
-            selectedPath={selectedPath}
-            onSelect={handleSelectPath}
-            onLayoutChange={bumpLayout}
-            width={treeResize.width}
-            onResizePointerDown={treeResize.onResizeHandlePointerDown}
-            mobileOpen={mobileTreeOpen}
-            onMobileClose={() => setMobileTreeOpen(false)}
-            hidden={focusMode || isIdle}
-          />
+          <PanelErrorBoundary name="File tree" compact>
+            <CollapsibleFileTree
+              entries={treeEntries}
+              selectedPath={selectedPath}
+              onSelect={handleSelectPath}
+              onLayoutChange={bumpLayout}
+              width={treeResize.width}
+              onResizePointerDown={treeResize.onResizeHandlePointerDown}
+              mobileOpen={mobileTreeOpen}
+              onMobileClose={() => setMobileTreeOpen(false)}
+              hidden={isIdle}
+            />
+          </PanelErrorBoundary>
 
           <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
             {isIdle && <GraphEmptyPrompt onFocusRepo={() => repoInputRef.current?.focus()} />}
 
             {loadingPhase && loadingMeta && (
-              <AnalyzeLoadingScreen
-                progress={loadingPhase.progress}
-                fileGraph={analysis.fileGraph}
-                fileGraphNodeCount={analysis.fileGraph.nodes.length}
-                readyCount={readyCount}
-                readyPaths={loadingMeta.readyPaths}
-                startedAt={loadingMeta.startedAt}
-                lastEventAt={loadingMeta.lastEventAt}
-                currentFileLabel={loadingMeta.currentFileLabel}
-                partialNotice={loadingMeta.partialNotice}
-                layoutActive={loadingMeta.layoutActive}
-                selectedPath={selectedPath}
-                onSelectFile={handleSelectPath}
-                onCancel={analysis.cancel}
-                finishing={loadingMeta.finishing}
-              />
+              <PanelErrorBoundary name="Loading progress">
+                <AnalyzeLoadingScreen
+                  progress={loadingPhase.progress}
+                  fileGraph={analysis.fileGraph}
+                  fileGraphNodeCount={analysis.fileGraph.nodes.length}
+                  readyCount={readyCount}
+                  readyPaths={loadingMeta.readyPaths}
+                  startedAt={loadingMeta.startedAt}
+                  lastEventAt={loadingMeta.lastEventAt}
+                  currentFileLabel={loadingMeta.currentFileLabel}
+                  partialNotice={loadingMeta.partialNotice}
+                  layoutActive={loadingMeta.layoutActive}
+                  selectedPath={selectedPath}
+                  onSelectFile={handleSelectPath}
+                  onCancel={analysis.cancel}
+                  finishing={loadingMeta.finishing}
+                />
+              </PanelErrorBoundary>
             )}
 
             {errorPhase && (
@@ -213,27 +223,32 @@ export function GraphWorkspace() {
 
             {hasGraph && (
               <>
-                <RepoOverviewPanel
-                  overview={meta?.repoOverview}
-                  owner={meta?.owner}
-                  repo={meta?.repo}
-                  className={selectedPath && inspectorOpen ? "max-md:hidden" : ""}
-                />
-                <GraphFileSearch
-                  paths={searchPaths}
-                  selectedPath={selectedPath}
-                  onSelect={handleSelectPath}
-                />
-                <DualGraphLayer
-                  fileGraph={analysis.fileGraph}
-                  classGraph={classGraph}
-                  selectedPath={selectedPath}
-                  onSelectFile={handleSelectPath}
-                  layoutKey={layoutKey}
-                  showAllEdges={showAllEdges}
-                  onShowAllEdgesChange={setShowAllEdges}
-                />
-                <BottomHud />
+                <PanelErrorBoundary name="Repo overview" compact>
+                  <RepoOverviewPanel
+                    overview={meta?.repoOverview}
+                    owner={meta?.owner}
+                    repo={meta?.repo}
+                    className={selectedPath ? "max-md:hidden" : ""}
+                  />
+                </PanelErrorBoundary>
+                <PanelErrorBoundary name="File search" compact>
+                  <GraphFileSearch
+                    paths={searchPaths}
+                    selectedPath={selectedPath}
+                    onSelect={handleSelectPath}
+                  />
+                </PanelErrorBoundary>
+                <PanelErrorBoundary name="Graph">
+                  <DualGraphLayer
+                    fileGraph={analysis.fileGraph}
+                    classGraph={classGraph}
+                    selectedPath={selectedPath}
+                    onSelectFile={handleSelectPath}
+                    layoutKey={layoutKey}
+                    showAllEdges={showAllEdges}
+                    onShowAllEdgesChange={setShowAllEdges}
+                  />
+                </PanelErrorBoundary>
               </>
             )}
 
@@ -247,40 +262,33 @@ export function GraphWorkspace() {
             )}
           </main>
 
-          {selectedPath && inspectorOpen && !focusMode && (
-            <div className="pointer-events-none md:pointer-events-auto flex flex-col min-h-0 z-[6] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[min(70vh,32rem)] md:relative md:w-[min(100%,22rem)] md:shrink-0 md:my-2 md:mr-2">
-              <InspectorPanel
-                path={selectedPath}
-                category={selectedInspector?.category}
-                summary={
-                  selectedInspector?.summary ??
-                  (analyzing ? undefined : "No summary for this path.")
-                }
-                bullets={selectedInspector?.bullets}
-                connects={
-                  selectedInspector?.connects?.length
-                    ? selectedInspector.connects
-                    : selectedRelations.outgoing
-                }
-                usedBy={selectedRelations.incoming}
-                codePreview={selectedInspector?.codePreview}
-                loading={analyzing && !selectedInspector?.summary}
-                onClose={handleCloseInspector}
-                className="pointer-events-auto max-md:rounded-t-2xl max-md:rounded-b-none max-md:m-0 md:m-0"
-              />
-            </div>
+          {selectedPath && (
+            <PanelErrorBoundary name="Inspector">
+              <div className="pointer-events-none md:pointer-events-auto flex flex-col min-h-0 z-[6] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[min(65vh,28rem)] md:relative md:w-[min(100%,22rem)] md:shrink-0 md:my-2 md:mr-2">
+                <InspectorPanel
+                  path={selectedPath}
+                  category={selectedInspector?.category}
+                  summary={
+                    selectedInspector?.summary ??
+                    (analyzing ? undefined : "No summary for this path.")
+                  }
+                  bullets={selectedInspector?.bullets}
+                  connects={
+                    selectedInspector?.connects?.length
+                      ? selectedInspector.connects
+                      : selectedRelations.outgoing
+                  }
+                  usedBy={selectedRelations.incoming}
+                  codePreview={selectedInspector?.codePreview}
+                  loading={analyzing && !selectedInspector?.summary}
+                  onClose={handleCloseInspector}
+                  className="pointer-events-auto max-md:rounded-t-2xl max-md:rounded-b-none max-md:m-0 md:m-0"
+                />
+              </div>
+            </PanelErrorBoundary>
           )}
         </div>
       </div>
-    </Shell>
-  );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[var(--text-primary)] relative">
-      <AmbientSwirl vivid />
-      <div className="relative z-[1] flex flex-col min-h-screen">{children}</div>
     </div>
   );
 }
@@ -294,9 +302,6 @@ function WorkspaceHeader({
   notices,
   onCancel,
   onOpenTree,
-  onOpenHelp,
-  focusMode,
-  onToggleFocusMode,
 }: {
   repoInputRef: React.RefObject<HTMLInputElement | null>;
   repoInput: string;
@@ -306,9 +311,6 @@ function WorkspaceHeader({
   notices: string[];
   onCancel?: () => void;
   onOpenTree: () => void;
-  onOpenHelp: () => void;
-  focusMode: boolean;
-  onToggleFocusMode: () => void;
 }) {
   return (
     <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-3 sm:px-4 h-14 flex items-center gap-2 shrink-0">
@@ -339,25 +341,12 @@ function WorkspaceHeader({
             Cancel
           </button>
         )}
-        <button
-          type="button"
-          onClick={onToggleFocusMode}
-          className="repoviz-icon-button hidden sm:inline-flex"
-          aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
-          title={focusMode ? "Exit focus mode (f)" : "Focus mode (f)"}
-        >
-          {focusMode ? "◎" : "◉"}
-        </button>
-        <button
-          type="button"
-          onClick={onOpenHelp}
-          className="repoviz-icon-button"
-          aria-label="Keyboard shortcuts"
-          title="Shortcuts (?)"
-        >
-          ?
-        </button>
-        <NoticesChip notices={notices} />
+        <span className="hidden sm:inline font-mono text-[11px] text-[var(--text-muted)]" title="Press / to focus repo">
+          /
+        </span>
+        <PanelErrorBoundary name="Notices" compact>
+          <NoticesChip notices={notices} />
+        </PanelErrorBoundary>
         <TopBarActions />
       </div>
     </header>

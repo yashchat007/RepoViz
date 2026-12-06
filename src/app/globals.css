@@ -224,35 +224,6 @@ body::before {
   outline-color: var(--accent);
 }
 
-.repoviz-ambient-swirl {
-  opacity: 0.92;
-  mix-blend-mode: screen;
-}
-
-.repoviz-ambient-swirl--vivid {
-  opacity: 1;
-}
-
-.repoviz-edge-wire--bright {
-  animation: repoviz-edge-pulse 2.2s ease-in-out infinite;
-}
-
-@keyframes repoviz-edge-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.82;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .repoviz-edge-wire--bright {
-    animation: none;
-  }
-}
-
 .repoviz-flow .react-flow__controls-button {
   background: var(--bg-surface-2);
   border: 1px solid var(--border-panel);
@@ -287,19 +258,6 @@ body::before {
 
 .repoviz-node-ready {
   animation: repoviz-node-lightup 0.55s ease-out;
-}
-
-@keyframes repoviz-edge-pulse-travel {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.repoviz-edge-flow--pulse {
-  stroke-dasharray: 8 10;
 }
 
 @keyframes repoviz-node-lightup {

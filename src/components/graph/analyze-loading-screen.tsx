@@ -11,6 +11,8 @@ import {
 } from "@/lib/analyze-timeline";
 import { usePageVisible, usePrefersReducedMotion } from "@/hooks/use-page-visible";
 
+import { PanelErrorBoundary } from "@/components/ui/panel-error-boundary";
+
 import { StreamingGraphLayer } from "./streaming-graph-layer";
 
 const HEARTBEAT_MS = 8_000;
@@ -103,13 +105,15 @@ export function AnalyzeLoadingScreen({
   return (
     <div className="absolute inset-0 z-[4] flex flex-col min-h-0">
       <div className="flex-1 min-h-0 relative">
-        <StreamingGraphLayer
-          fileGraph={fileGraph}
-          readyPaths={readyPaths}
-          selectedPath={selectedPath}
-          onSelectFile={onSelectFile}
-          paused={!pageVisible}
-        />
+        <PanelErrorBoundary name="Loading graph">
+          <StreamingGraphLayer
+            fileGraph={fileGraph}
+            readyPaths={readyPaths}
+            selectedPath={selectedPath}
+            onSelectFile={onSelectFile}
+            paused={!pageVisible}
+          />
+        </PanelErrorBoundary>
       </div>
 
       <div

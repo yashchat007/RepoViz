@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { DualGraphLayer } from "@/components/graph/dual-graph-layer";
 import { InspectorPanel } from "@/components/layout/inspector-panel";
 import { RepoOverviewPanel } from "@/components/layout/repo-overview-panel";
-import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { relationsForPath } from "@/lib/graph/file-relations";
 import type { ClassGraph, FileGraph } from "@shared/types";
 
@@ -70,7 +69,6 @@ export function GraphDemoClient() {
 
   return (
     <div className="min-h-screen flex flex-col relative bg-[var(--bg-canvas)]">
-      <AmbientSwirl />
       <div className="relative z-[1] flex flex-1 min-h-0 p-2 gap-2">
         <main className="flex-1 min-h-0 rounded-2xl border border-[var(--border-panel)] overflow-hidden flex flex-col">
           <RepoOverviewPanel

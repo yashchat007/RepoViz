@@ -42,7 +42,7 @@ export function styleForEdgeVerb(verb: GraphEdgeVerb): EdgeVisualStyle {
         glow: "rgba(255, 193, 77, 0.45)",
         marker: "#ffc14d",
         dashed: true,
-        pulse: true,
+        pulse: false,
         legendLabel: "calls · amber dashed",
       };
     case "fetch":
@@ -52,7 +52,7 @@ export function styleForEdgeVerb(verb: GraphEdgeVerb): EdgeVisualStyle {
         glow: "rgba(90, 220, 255, 0.4)",
         marker: "#5adcff",
         dashed: true,
-        pulse: true,
+        pulse: false,
         legendLabel: "fetches · cyan dashed",
       };
     case "render":

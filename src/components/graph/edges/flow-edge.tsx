@@ -114,9 +114,7 @@ function FlowEdgeComponent({
             strokeWidth: showHoverLine ? 2.6 : 2,
             strokeDasharray: visual.dashed ? "7 5" : undefined,
             opacity,
-            animation: edgeData?.pulseSelected && visual.pulse ? "repoviz-edge-pulse-travel 1.4s linear infinite" : undefined,
           }}
-          className={visual.pulse && edgeData?.bright ? "repoviz-edge-flow--pulse" : undefined}
         />
       </g>
       {(showChip || hovered) && (
