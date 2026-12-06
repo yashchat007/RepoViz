@@ -11,18 +11,18 @@ export function guessImportConnections(
   const pathSet = new Set(repoPaths);
 
   const patterns = [
-    /from\s+["'](\.[^"']+)["']/g,
-    /import\s+["'](\.[^"']+)["']/g,
-    /require\(\s*["'](\.[^"']+)["']\s*\)/g,
+    /from\s+["']([^"']+)["']/g,
+    /import\s+["']([^"']+)["']/g,
+    /require\(\s*["']([^"']+)["']\s*\)/g,
   ];
 
   const resolved = new Set<string>();
 
   for (const re of patterns) {
     for (const match of content.matchAll(re)) {
-      const rel = match[1];
-      if (!rel) continue;
-      const target = resolveRelativeImport(sourcePath, rel, pathSet);
+      const spec = match[1];
+      if (!spec || spec.startsWith("node:")) continue;
+      const target = resolveModuleSpecifier(sourcePath, spec, pathSet);
       if (target && !resolved.has(target)) {
         resolved.add(target);
         results.push({ targetPath: target, verb: "imports" });
@@ -37,7 +37,37 @@ export function guessImportConnections(
     }
   }
 
-  return results.slice(0, 12);
+  return results.slice(0, 24);
+}
+
+function resolveModuleSpecifier(
+  fromPath: string,
+  spec: string,
+  pathSet: Set<string>,
+): string | null {
+  if (spec.startsWith("@/")) {
+    return resolveBarePath(`src/${spec.slice(2)}`, pathSet);
+  }
+  if (spec.startsWith("~/")) {
+    const tail = spec.slice(2);
+    return resolveBarePath(`src/${tail}`, pathSet);
+  }
+  if (spec.startsWith(".")) {
+    return resolveRelativeImport(fromPath, spec, pathSet);
+  }
+  return null;
+}
+
+function resolveBarePath(path: string, pathSet: Set<string>): string | null {
+  const candidates = [
+    path,
+    `${path}.ts`,
+    `${path}.tsx`,
+    `${path}.js`,
+    `${path}/index.ts`,
+    `${path}/index.tsx`,
+  ];
+  return candidates.find((c) => pathSet.has(c)) ?? null;
 }
 
 function resolveRelativeImport(

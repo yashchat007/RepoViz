@@ -16,12 +16,12 @@ export function AmbientRibbons({ intense = false }: { intense?: boolean }) {
         <defs>
           <linearGradient id="ribbon-a" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="rgba(192,240,70,0)" />
-            <stop offset="45%" stopColor="rgba(192,240,70,0.22)" />
-            <stop offset="100%" stopColor="rgba(120,220,180,0.08)" />
+            <stop offset="45%" stopColor="rgba(192,240,70,0.38)" />
+            <stop offset="100%" stopColor="rgba(120,220,180,0.16)" />
           </linearGradient>
           <linearGradient id="ribbon-b" x1="100%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="rgba(140,200,255,0)" />
-            <stop offset="50%" stopColor="rgba(192,240,70,0.12)" />
+            <stop offset="50%" stopColor="rgba(192,240,70,0.22)" />
             <stop offset="100%" stopColor="rgba(192,240,70,0)" />
           </linearGradient>
           <filter id="ribbon-blur" x="-20%" y="-20%" width="140%" height="140%">

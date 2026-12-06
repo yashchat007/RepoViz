@@ -16,7 +16,25 @@ export function inferFetchConnections(
   const patterns = [
     /fetch\s*\(\s*[`'"]([^`'"]+)[`'"]/g,
     /fetch\s*\(\s*`([^`]+)`/g,
+    /fetch\s*\(\s*[`'"](\$\{[^}]+\}[^`'"`]*)[`'"]/g,
   ];
+
+  const templateApi = content.match(/fetch\s*\(\s*`([^`]*\/api\/[^`]*)`/g);
+  if (templateApi) {
+    for (const raw of templateApi) {
+      const inner = raw.match(/`([^`]+)`/)?.[1];
+      if (inner) {
+        const stub = inner.replace(/\$\{[^}]+\}/g, "x");
+        if (stub.includes("/api/")) {
+          const target = matchUrlToRouteFile(stub, apiPaths, pathSet);
+          if (target && !seen.has(target)) {
+            seen.add(target);
+            results.push({ targetPath: target, verb: "fetches" });
+          }
+        }
+      }
+    }
+  }
 
   for (const re of patterns) {
     for (const match of content.matchAll(re)) {
@@ -52,6 +70,8 @@ function matchUrlToRouteFile(
 
   const candidates: string[] = [];
   if (segments.length) {
+    candidates.push(`src/api/${segments.join("/")}.ts`);
+    candidates.push(`src/api/${segments.join("/")}/route.ts`);
     candidates.push(`api/${segments.join("/")}/route.ts`);
     candidates.push(`api/${segments.join("/")}.ts`);
     candidates.push(`src/app/api/${segments.join("/")}/route.ts`);
