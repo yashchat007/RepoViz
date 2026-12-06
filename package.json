@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts server/summarizer/output-budget.test.ts server/pipeline/file-coverage.test.ts shared/repo-paths.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts server/summarizer/output-budget.test.ts server/pipeline/file-coverage.test.ts shared/repo-paths.test.ts shared/validation/analyze.test.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.13",
@@ -17,7 +18,8 @@
     "next": "^15.5.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "web-tree-sitter": "^0.27.2"
+    "web-tree-sitter": "^0.27.2",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

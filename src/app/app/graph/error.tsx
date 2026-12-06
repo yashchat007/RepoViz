@@ -12,7 +12,9 @@ export default function GraphRouteError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Graph workspace render error", error);
+    if (process.env.NODE_ENV === "development") {
+      console.error("Graph workspace render error", error);
+    }
   }, [error]);
 
   const isDev = process.env.NODE_ENV === "development";

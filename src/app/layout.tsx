@@ -1,9 +1,11 @@
 import { ClerkProvider } from "@clerk/nextjs";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Instrument_Serif } from "next/font/google";
 
 import "./globals.css";
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://repoviz.app";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,8 +25,43 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "RepoViz",
-  description: "Beginner-friendly interactive visualizations of GitHub repositories.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "RepoViz — See how your repo flows",
+    template: "%s · RepoViz",
+  },
+  description:
+    "Interactive, beginner-friendly maps of GitHub repositories with per-file summaries and glowing import wires.",
+  applicationName: "RepoViz",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/favicon.ico",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: siteUrl,
+    siteName: "RepoViz",
+    title: "RepoViz — See how your repo flows",
+    description:
+      "Paste a GitHub repo and explore a left-to-right flow graph with plain-English file summaries.",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "RepoViz" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RepoViz",
+    description: "Interactive flow maps for GitHub repositories.",
+    images: ["/opengraph-image"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b0c09",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({

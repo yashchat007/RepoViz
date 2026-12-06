@@ -37,9 +37,9 @@ export function BottomHud({ zoom: initialZoom = 100 }: BottomHudProps) {
         +
       </button>
       <span className="w-px h-5 bg-[var(--border-panel)] mx-1" />
-      <HudKey label="f" hint="fit" />
-      <HudKey label="space" hint="pan" />
-      <HudKey label="esc" hint="clear" />
+      <HudKey label="f" hint="focus" />
+      <HudKey label="?" hint="help" />
+      <HudKey label="/" hint="repo" />
     </div>
   );
 }

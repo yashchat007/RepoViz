@@ -281,6 +281,17 @@ function DualGraphInner({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const onFocusNode = (e: Event) => {
+      const path = (e as CustomEvent<{ path: string }>).detail?.path;
+      if (!path) return;
+      setFocusLocked(true);
+      focusNeighbors(path);
+    };
+    window.addEventListener("repoviz-focus-node", onFocusNode);
+    return () => window.removeEventListener("repoviz-focus-node", onFocusNode);
+  }, [focusNeighbors]);
+
   const refit = useCallback(() => {
     if (focusLocked) return;
     const ids = layout?.file.fitNodeIds ?? [];

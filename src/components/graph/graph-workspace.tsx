@@ -1,21 +1,25 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ClassGraph } from "@shared/types";
 
 import { AnalyzeLoadingScreen } from "@/components/graph/analyze-loading-screen";
+import { GraphFileSearch } from "@/components/graph/graph-file-search";
 import { RepoOverviewPanel } from "@/components/layout/repo-overview-panel";
 import { relationsForPath } from "@/lib/graph/file-relations";
 import { BottomHud } from "@/components/layout/bottom-hud";
 import { CollapsibleFileTree } from "@/components/layout/collapsible-file-tree";
 import { InspectorPanel } from "@/components/layout/inspector-panel";
+import { KeyboardShortcutsSheet } from "@/components/layout/keyboard-shortcuts-sheet";
 import { NoticesChip } from "@/components/layout/notices-chip";
 import { RepoSelector } from "@/components/layout/repo-selector";
 import { TopBarActions } from "@/components/layout/top-bar-actions";
 import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { Logo } from "@/components/ui/logo";
 import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
+import { useResizableWidth } from "@/hooks/use-resizable-width";
+import { useWorkspaceShortcuts } from "@/hooks/use-workspace-shortcuts";
 import { collectWorkspaceNotices } from "@/lib/workspace-notices";
 
 import { DualGraphLayer } from "./dual-graph-layer";
@@ -30,10 +34,17 @@ function toRepoUrl(ownerRepo: string): string {
 
 export function GraphWorkspace() {
   const analysis = useRepoAnalysis();
+  const repoInputRef = useRef<HTMLInputElement>(null);
   const [repoInput, setRepoInput] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [showAllEdges, setShowAllEdges] = useState(false);
   const [layoutRevision, setLayoutRevision] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+
+  const treeResize = useResizableWidth("repoviz-tree-width", 232, 180, 360);
 
   const bumpLayout = useCallback(() => {
     setLayoutRevision((n) => n + 1);
@@ -93,6 +104,8 @@ export function GraphWorkspace() {
   const analyzing = analysis.phase.status === "loading";
   const isIdle = analysis.phase.status === "idle";
   const errorPhase = analysis.phase.status === "error" ? analysis.phase : null;
+  const hasGraph =
+    analysis.phase.status === "success" && analysis.fileGraph.nodes.length > 0;
 
   const handleSelectPath = useCallback(
     (path: string) => {
@@ -100,6 +113,7 @@ export function GraphWorkspace() {
         return;
       }
       setSelectedPath(path);
+      setInspectorOpen(true);
       bumpLayout();
     },
     [analyzing, bumpLayout, loadingMeta],
@@ -107,20 +121,49 @@ export function GraphWorkspace() {
 
   const handleCloseInspector = useCallback(() => {
     setSelectedPath(null);
+    setInspectorOpen(false);
     bumpLayout();
   }, [bumpLayout]);
 
+  useWorkspaceShortcuts({
+    onFocusRepo: () => repoInputRef.current?.focus(),
+    onToggleHelp: () => setShortcutsOpen((v) => !v),
+    onEscape: () => {
+      setShortcutsOpen(false);
+      setMobileTreeOpen(false);
+      if (selectedPath) handleCloseInspector();
+    },
+    onToggleFocusMode: () => setFocusMode((v) => !v),
+  });
+
   const readyCount = loadingMeta?.readyPaths.size ?? 0;
+  const searchPaths = useMemo(
+    () =>
+      hasGraph
+        ? analysis.fileGraph.nodes.map((n) => n.path)
+        : analysis.treePaths,
+    [analysis.fileGraph.nodes, analysis.treePaths, hasGraph],
+  );
 
   return (
     <Shell>
       <WorkspaceHeader
+        repoInputRef={repoInputRef}
         repoInput={repoInput}
         setRepoInput={setRepoInput}
         onAnalyze={runAnalysis}
         disabled={analyzing}
         notices={notices}
         onCancel={analyzing ? analysis.cancel : undefined}
+        onOpenTree={() => setMobileTreeOpen(true)}
+        onOpenHelp={() => setShortcutsOpen(true)}
+        focusMode={focusMode}
+        onToggleFocusMode={() => setFocusMode((v) => !v)}
+      />
+
+      <KeyboardShortcutsSheet
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
 
       <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative">
@@ -130,10 +173,15 @@ export function GraphWorkspace() {
             selectedPath={selectedPath}
             onSelect={handleSelectPath}
             onLayoutChange={bumpLayout}
+            width={treeResize.width}
+            onResizePointerDown={treeResize.onResizeHandlePointerDown}
+            mobileOpen={mobileTreeOpen}
+            onMobileClose={() => setMobileTreeOpen(false)}
+            hidden={focusMode || isIdle}
           />
 
           <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
-            {isIdle && <GraphEmptyPrompt />}
+            {isIdle && <GraphEmptyPrompt onFocusRepo={() => repoInputRef.current?.focus()} />}
 
             {loadingPhase && loadingMeta && (
               <AnalyzeLoadingScreen
@@ -163,12 +211,18 @@ export function GraphWorkspace() {
               />
             )}
 
-            {analysis.phase.status === "success" && analysis.fileGraph.nodes.length > 0 && (
+            {hasGraph && (
               <>
                 <RepoOverviewPanel
                   overview={meta?.repoOverview}
                   owner={meta?.owner}
                   repo={meta?.repo}
+                  className={selectedPath && inspectorOpen ? "max-md:hidden" : ""}
+                />
+                <GraphFileSearch
+                  paths={searchPaths}
+                  selectedPath={selectedPath}
+                  onSelect={handleSelectPath}
                 />
                 <DualGraphLayer
                   fileGraph={analysis.fileGraph}
@@ -193,8 +247,8 @@ export function GraphWorkspace() {
             )}
           </main>
 
-          {selectedPath && (
-            <div className="flex w-full md:w-[320px] shrink-0 flex-col min-h-0 z-[6] absolute md:relative inset-y-2 right-2 md:inset-auto md:my-0 max-md:pointer-events-auto">
+          {selectedPath && inspectorOpen && !focusMode && (
+            <div className="pointer-events-none md:pointer-events-auto flex flex-col min-h-0 z-[6] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[min(70vh,32rem)] md:relative md:w-[min(100%,22rem)] md:shrink-0 md:my-2 md:mr-2">
               <InspectorPanel
                 path={selectedPath}
                 category={selectedInspector?.category}
@@ -212,6 +266,7 @@ export function GraphWorkspace() {
                 codePreview={selectedInspector?.codePreview}
                 loading={analyzing && !selectedInspector?.summary}
                 onClose={handleCloseInspector}
+                className="pointer-events-auto max-md:rounded-t-2xl max-md:rounded-b-none max-md:m-0 md:m-0"
               />
             </div>
           )}
@@ -231,43 +286,77 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function WorkspaceHeader({
+  repoInputRef,
   repoInput,
   setRepoInput,
   onAnalyze,
   disabled,
   notices,
   onCancel,
+  onOpenTree,
+  onOpenHelp,
+  focusMode,
+  onToggleFocusMode,
 }: {
+  repoInputRef: React.RefObject<HTMLInputElement | null>;
   repoInput: string;
   setRepoInput: (v: string) => void;
   onAnalyze: () => void;
   disabled?: boolean;
   notices: string[];
   onCancel?: () => void;
+  onOpenTree: () => void;
+  onOpenHelp: () => void;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
 }) {
   return (
-    <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)_minmax(0,1fr)] items-center gap-3 shrink-0 overflow-visible">
-      <div className="justify-self-start min-w-0 flex items-center gap-2">
+    <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-3 sm:px-4 h-14 flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 min-w-0 shrink-0">
         <Logo href="/app/graph" />
+        <button
+          type="button"
+          className="lg:hidden repoviz-icon-button"
+          onClick={onOpenTree}
+          aria-label="Open file tree"
+          title="Files"
+        >
+          ☰
+        </button>
       </div>
-      <div className="w-full min-w-0 justify-self-center px-1">
+      <div className="flex-1 min-w-0 flex justify-center px-1">
         <RepoSelector
+          ref={repoInputRef}
           value={repoInput}
           onChange={setRepoInput}
           onSubmit={onAnalyze}
           disabled={disabled}
         />
       </div>
-      <div className="justify-self-end flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 shrink-0">
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="font-mono text-[10px] lowercase text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1 rounded-full border border-[var(--border-panel)] md:hidden"
-          >
-            cancel
+          <button type="button" onClick={onCancel} className="repoviz-ghost-button md:hidden">
+            Cancel
           </button>
         )}
+        <button
+          type="button"
+          onClick={onToggleFocusMode}
+          className="repoviz-icon-button hidden sm:inline-flex"
+          aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
+          title={focusMode ? "Exit focus mode (f)" : "Focus mode (f)"}
+        >
+          {focusMode ? "◎" : "◉"}
+        </button>
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          className="repoviz-icon-button"
+          aria-label="Keyboard shortcuts"
+          title="Shortcuts (?)"
+        >
+          ?
+        </button>
         <NoticesChip notices={notices} />
         <TopBarActions />
       </div>

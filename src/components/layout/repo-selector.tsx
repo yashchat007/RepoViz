@@ -1,5 +1,7 @@
 "use client";
 
+import { forwardRef } from "react";
+
 interface RepoSelectorProps {
   value: string;
   onChange?: (ownerRepo: string) => void;
@@ -7,12 +9,8 @@ interface RepoSelectorProps {
   disabled?: boolean;
 }
 
-export function RepoSelector({
-  value,
-  onChange,
-  onSubmit,
-  disabled,
-}: RepoSelectorProps) {
+export const RepoSelector = forwardRef<HTMLInputElement, RepoSelectorProps>(
+  function RepoSelector({ value, onChange, onSubmit, disabled }, ref) {
   return (
     <form
       className="repoviz-repo-field flex w-full min-w-[18rem] max-w-md items-center gap-2 rounded-full border border-[var(--border-panel)] bg-[rgba(20,22,15,0.65)] px-3 py-1.5 backdrop-blur-md"
@@ -39,6 +37,7 @@ export function RepoSelector({
         />
       </svg>
       <input
+        ref={ref}
         id="repo-selector"
         type="text"
         name="repo"
@@ -47,7 +46,7 @@ export function RepoSelector({
         disabled={disabled}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
-        className="flex-1 min-w-0 bg-transparent border-0 outline-none ring-0 font-mono text-[14px] tracking-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-60"
+        className="flex-1 min-w-0 bg-transparent border-0 outline-none ring-0 font-mono text-[14px] tracking-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-60 focus-visible:outline-none"
         placeholder="owner/repo or github.com/owner/repo"
       />
       <button
@@ -59,4 +58,5 @@ export function RepoSelector({
       </button>
     </form>
   );
-}
+  },
+);

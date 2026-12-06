@@ -1,8 +1,9 @@
 interface GraphEmptyPromptProps {
   compact?: boolean;
+  onFocusRepo?: () => void;
 }
 
-export function GraphEmptyPrompt({ compact }: GraphEmptyPromptProps) {
+export function GraphEmptyPrompt({ compact, onFocusRepo }: GraphEmptyPromptProps) {
   return (
     <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-4 px-6 py-16 text-center relative z-[3]">
       <p className="repoviz-mono-chip inline-flex items-center gap-1.5">
@@ -30,9 +31,18 @@ export function GraphEmptyPrompt({ compact }: GraphEmptyPromptProps) {
           <span className="text-[var(--accent)] font-medium">Analyze</span> for a
           left-to-right map of imports and API calls.
         </p>
-        <p className="mt-5 font-mono text-[11px] lowercase text-[var(--text-muted)]">
-          e.g. yashchat007/graphite
+        <p className="mt-5 font-mono text-[12px] lowercase text-[var(--text-muted)]">
+          e.g. yashchat007/graphite · press <kbd className="px-1">/</kbd> to focus input
         </p>
+        {onFocusRepo && (
+          <button
+            type="button"
+            onClick={onFocusRepo}
+            className="mt-4 repoviz-lime-button text-[14px] px-4 py-2"
+          >
+            Enter a repository
+          </button>
+        )}
       </div>
     </div>
   );

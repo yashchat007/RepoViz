@@ -10,6 +10,7 @@ interface InspectorPanelProps {
   codePreview?: string;
   loading?: boolean;
   onClose?: () => void;
+  className?: string;
 }
 
 export function InspectorPanel({
@@ -22,6 +23,7 @@ export function InspectorPanel({
   codePreview,
   loading,
   onClose,
+  className = "",
 }: InspectorPanelProps) {
   if (!path) {
     return (
@@ -36,7 +38,9 @@ export function InspectorPanel({
   const filename = path.split("/").pop() ?? path;
 
   return (
-    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 mr-3 ml-0 rounded-2xl">
+    <aside
+      className={`repoviz-frosted flex flex-col h-full overflow-hidden m-2 mr-3 ml-0 rounded-2xl ${className}`}
+    >
       <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-[var(--border-panel)]">
         <div>
           <div className="flex items-center gap-2 flex-wrap">

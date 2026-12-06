@@ -8,17 +8,21 @@ export function RepoOverviewPanel({
   overview,
   owner,
   repo,
+  className = "",
 }: {
   overview?: RepoOverview;
   owner?: string;
   repo?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(true);
 
   if (!overview?.summary) return null;
 
   return (
-    <div className="absolute left-4 top-14 z-10 max-w-md w-[min(100%,22rem)] pointer-events-auto">
+    <div
+      className={`absolute left-4 top-14 z-10 max-w-md w-[min(100%,22rem)] pointer-events-auto ${className}`}
+    >
       <div className="repoviz-frosted rounded-2xl border border-[var(--border-panel)] overflow-hidden">
         <button
           type="button"
@@ -32,7 +36,7 @@ export function RepoOverviewPanel({
         </button>
         {open && (
           <div className="px-4 py-3 space-y-3">
-            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
               {overview.summary}
             </p>
             {overview.bullets.length > 0 && (

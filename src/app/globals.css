@@ -3,6 +3,20 @@
 @tailwind utilities;
 
 :root {
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --text-ui: 14px;
+  --text-body: 15px;
+  --text-meta: 12px;
+
   --bg-canvas: #11130e;
   --bg-deep: #0f110c;
   --bg-surface: #14160f;
@@ -186,6 +200,28 @@ body::before {
     box-shadow: 0 0 10px var(--accent-glow);
     flex-shrink: 0;
   }
+
+  .repoviz-icon-button {
+    @apply h-9 w-9 inline-flex items-center justify-center rounded-xl border border-[var(--border-panel)] text-[14px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(255,255,255,0.05)] transition-colors;
+  }
+
+  .repoviz-icon-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .repoviz-ghost-button {
+    @apply font-mono text-[12px] lowercase text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1 rounded-full border border-[var(--border-panel)];
+  }
+
+  .repoviz-lime-button:focus-visible {
+    outline: 2px solid var(--accent-bright);
+    outline-offset: 2px;
+  }
+}
+
+:focus-visible {
+  outline-color: var(--accent);
 }
 
 .repoviz-ambient-swirl {

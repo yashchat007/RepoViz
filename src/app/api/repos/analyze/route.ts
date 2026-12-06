@@ -1,23 +1,69 @@
+import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
+import { logStartupConfig } from "@server/config/startup-log";
 import { analyzeRepository } from "@server/pipeline/analyze-repo";
+import { checkAnalyzeRateLimit } from "@server/rate-limit/analyze-ip";
 import { formatAnalyzeStreamError } from "@server/lib/analyze-stream-error";
+import {
+  analyzeRequestBodySchema,
+  normalizeGithubRepoUrl,
+} from "@shared/validation/analyze";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const DEFAULT_REPO = "https://github.com/yashchat007/graphite";
 
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() ?? "unknown";
+  return request.headers.get("x-real-ip") ?? "unknown";
+}
+
 export async function POST(request: Request) {
+  logStartupConfig();
+
+  const { userId } = await auth();
+  const ip = clientIp(request);
+  const rateKey = userId ?? ip;
+
+  const rate = await checkAnalyzeRateLimit(rateKey, Boolean(userId));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: rate.message,
+        code: "ANALYZE_RATE_LIMIT",
+        retryAfterSeconds: rate.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rate.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   let repoUrl = DEFAULT_REPO;
 
   try {
-    const body = (await request.json()) as { repoUrl?: string };
-    if (body.repoUrl?.trim()) {
-      repoUrl = body.repoUrl.trim();
+    const raw = (await request.json()) as unknown;
+    const parsed = analyzeRequestBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: parsed.error.errors[0]?.message ?? "Invalid request body",
+          code: "INVALID_BODY",
+        },
+        { status: 400 },
+      );
+    }
+    if (parsed.data.repoUrl) {
+      repoUrl = normalizeGithubRepoUrl(parsed.data.repoUrl);
     }
   } catch {
-    /* use default */
+    /* empty body → default demo repo */
   }
 
   const encoder = new TextEncoder();
@@ -46,6 +92,7 @@ export async function POST(request: Request) {
     headers: {
       "Content-Type": "application/x-ndjson; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-RateLimit-Remaining": String(rate.remaining),
     },
   });
 }
