@@ -176,7 +176,7 @@ export function GraphWorkspace() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[var(--text-primary)] relative">
+    <div className="h-dvh max-h-dvh overflow-hidden flex flex-col bg-transparent text-[var(--text-primary)] relative">
       <WorkspaceHeader
         repoInputRef={repoInputRef}
         repoInput={repoInput}
@@ -190,8 +190,8 @@ export function GraphWorkspace() {
         onOpenTree={() => setMobileTreeOpen(true)}
       />
 
-      <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative z-[1]">
-        <div className="flex flex-1 min-h-0 w-full">
+      <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative z-[1] overflow-hidden">
+        <div className="flex flex-1 min-h-0 h-full w-full overflow-hidden">
           <PanelErrorBoundary name="File tree" compact>
             <CollapsibleFileTree
               entries={treeEntries}
@@ -206,7 +206,7 @@ export function GraphWorkspace() {
             />
           </PanelErrorBoundary>
 
-          <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
+          <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1 overflow-hidden">
             {isIdle && <GraphEmptyPrompt onFocusRepo={() => repoInputRef.current?.focus()} />}
 
             {loadingPhase && loadingMeta && (
@@ -256,18 +256,20 @@ export function GraphWorkspace() {
                     onSelect={handleSelectPath}
                   />
                 </PanelErrorBoundary>
-                <PanelErrorBoundary name="Graph">
-                  <DualGraphLayer
-                    fileGraph={analysis.fileGraph}
-                    classGraph={classGraph}
-                    selectedPath={selectedPath}
-                    onSelectFile={handleSelectPath}
-                    layoutKey={layoutKey}
-                    showAllEdges={showAllEdges}
-                    onShowAllEdgesChange={setShowAllEdges}
-                    coverage={liveCoverage}
-                  />
-                </PanelErrorBoundary>
+                <div className="flex flex-1 min-h-0 min-w-0 flex-col">
+                  <PanelErrorBoundary name="Graph">
+                    <DualGraphLayer
+                      fileGraph={analysis.fileGraph}
+                      classGraph={classGraph}
+                      selectedPath={selectedPath}
+                      onSelectFile={handleSelectPath}
+                      layoutKey={layoutKey}
+                      showAllEdges={showAllEdges}
+                      onShowAllEdgesChange={setShowAllEdges}
+                      coverage={liveCoverage}
+                    />
+                  </PanelErrorBoundary>
+                </div>
               </>
             )}
 
@@ -283,7 +285,7 @@ export function GraphWorkspace() {
 
           {selectedPath && (
             <PanelErrorBoundary name="Inspector">
-              <div className="pointer-events-none md:pointer-events-auto flex flex-col min-h-0 z-[6] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[min(65vh,28rem)] md:relative md:w-[min(100%,22rem)] md:shrink-0 md:my-2 md:mr-2">
+              <div className="pointer-events-none md:pointer-events-auto flex flex-col h-full min-h-0 max-h-full overflow-hidden z-[6] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[min(65vh,28rem)] md:relative md:w-[min(100%,22rem)] md:shrink-0 md:my-2 md:mr-2">
                 <InspectorPanel
                   path={selectedPath}
                   category={selectedInspector?.category}

@@ -20,6 +20,8 @@ import {
 } from "@/lib/graph/assign-edge-handles";
 import { paintFileEdge } from "@/lib/graph/edge-paint";
 import {
+  FILE_NODE_HEIGHT,
+  FILE_NODE_WIDTH,
   FIT_VIEW_MAX_ZOOM,
   READABLE_MIN_ZOOM,
 } from "@/lib/graph-layout/file-node-chrome";
@@ -61,7 +63,8 @@ function DualGraphInner({
   onShowAllEdgesChange,
   coverage,
 }: DualGraphLayerProps) {
-  const { fitView } = useReactFlow();
+  const flowRootRef = useRef<HTMLDivElement>(null);
+  const { fitView, fitBounds } = useReactFlow();
   const reducedMotion = usePrefersReducedMotion();
   const hoverRef = useRef<string | null>(null);
   const [hoverTick, setHoverTick] = useState(0);
@@ -309,21 +312,37 @@ function DualGraphInner({
   }, [focusNeighbors]);
 
   const refit = useCallback(() => {
-    if (focusLocked) return;
-    const ids = layout?.file.fitNodeIds ?? [];
+    if (focusLocked || !layout) return;
+    const ids = layout.file.fitNodeIds ?? [];
+    const positions = layout.file.positions;
     const t = setTimeout(() => {
-      if (ids.length > 0) {
-        void fitView({
-          nodes: ids.map((id) => ({ id })),
+      const el = flowRootRef.current;
+      if (!el || ids.length === 0) return;
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const id of ids) {
+        const position = positions.get(id);
+        if (!position) continue;
+        minX = Math.min(minX, position.x);
+        minY = Math.min(minY, position.y);
+        maxX = Math.max(maxX, position.x + FILE_NODE_WIDTH);
+        maxY = Math.max(maxY, position.y + FILE_NODE_HEIGHT);
+      }
+      if (!Number.isFinite(minX)) return;
+
+      void fitBounds(
+        { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+        {
           padding: 0.1,
           duration: reducedMotion ? 0 : 280,
-          minZoom: READABLE_MIN_ZOOM,
-          maxZoom: FIT_VIEW_MAX_ZOOM,
-        });
-      }
-    }, 80);
+        },
+      );
+    }, 120);
     return () => clearTimeout(t);
-  }, [fitView, focusLocked, layout?.file.fitNodeIds, reducedMotion]);
+  }, [fitBounds, focusLocked, layout, reducedMotion]);
 
   useEffect(() => {
     if (!layout || computing || focusLocked) return;
@@ -331,7 +350,10 @@ function DualGraphInner({
   }, [computing, focusLocked, layout, layoutKey, refit, showTooling, visibleNodes.length]);
 
   return (
-    <div className="relative flex-1 min-h-0 max-h-full overflow-hidden repoviz-graph-surface">
+    <div
+      ref={flowRootRef}
+      className="relative flex flex-1 flex-col min-h-0 max-h-full overflow-hidden repoviz-graph-surface"
+    >
       <GraphEdgeMarkers />
       <EdgeLegend />
       {coverage && coverage.mapped > 0 && (
@@ -397,10 +419,10 @@ function DualGraphInner({
         nodesConnectable={false}
         elementsSelectable={false}
         onlyRenderVisibleElements
-        minZoom={0.38}
+        minZoom={READABLE_MIN_ZOOM}
         maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
-        className="repoviz-flow bg-transparent"
+        className="repoviz-flow flex-1 min-h-0 bg-transparent"
         defaultEdgeOptions={{ type: "flow" }}
       >
       </ReactFlow>
