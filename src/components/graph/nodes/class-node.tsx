@@ -14,8 +14,8 @@ function ClassNodeComponent({ data }: NodeProps) {
     <div className="repoviz-node w-[200px] rounded-[10px] px-3 py-2 border border-[var(--class-border)] bg-[var(--class-fill)]">
       <Handle
         type="target"
-        position={Position.Top}
-        id="top"
+        position={Position.Left}
+        id="left"
         className="!opacity-0 !w-1 !h-1"
       />
       <p className="text-[13px] font-medium text-[var(--class-text)]">{d.name}</p>
@@ -24,8 +24,8 @@ function ClassNodeComponent({ data }: NodeProps) {
       </p>
       <Handle
         type="source"
-        position={Position.Bottom}
-        id="bottom"
+        position={Position.Right}
+        id="right"
         className="!opacity-0 !w-1 !h-1"
       />
     </div>

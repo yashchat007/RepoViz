@@ -3,6 +3,8 @@ import type { FileInspectorData } from "@shared/pipeline";
 import type { GeminiFileAnalysis } from "@server/summarizer/schemas";
 import type { RepoFileBlob } from "@server/github/ingest";
 
+import { guessImportConnections } from "./import-heuristics";
+
 export function buildGraphFromAnalyses(
   files: RepoFileBlob[],
   analyses: Map<string, GeminiFileAnalysis>,
@@ -47,14 +49,26 @@ export function buildGraphFromAnalyses(
       contentSha: file.sha,
     };
 
-    for (const [idx, conn] of analysis.connections.entries()) {
-      if (!pathSet.has(conn.targetPath)) continue;
+    const edgeKeys = new Set<string>();
+    const addEdge = (source: string, target: string, verb: string) => {
+      if (!pathSet.has(target) || source === target) return;
+      const key = `${source}->${target}:${verb}`;
+      if (edgeKeys.has(key)) return;
+      edgeKeys.add(key);
       edges.push({
-        id: `${file.path}->${conn.targetPath}-${idx}`,
-        source: file.path,
-        target: conn.targetPath,
-        verb: conn.verb,
+        id: key,
+        source,
+        target,
+        verb,
       });
+    };
+
+    for (const conn of analysis.connections) {
+      addEdge(file.path, conn.targetPath, conn.verb);
+    }
+
+    for (const conn of guessImportConnections(file.path, file.content, files.map((f) => f.path))) {
+      addEdge(file.path, conn.targetPath, conn.verb);
     }
 
     if (analysis.classes.length > 0) {

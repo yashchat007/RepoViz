@@ -44,8 +44,8 @@ function FileNodeComponent({ data }: NodeProps) {
       >
         <Handle
           type="target"
-          position={Position.Top}
-          id="top"
+          position={Position.Left}
+          id="left"
           className="!opacity-0 !w-1 !h-1"
         />
         <div className="flex items-start justify-between gap-2">
@@ -71,8 +71,8 @@ function FileNodeComponent({ data }: NodeProps) {
         )}
         <Handle
           type="source"
-          position={Position.Bottom}
-          id="bottom"
+          position={Position.Right}
+          id="right"
           className="!opacity-0 !w-1 !h-1"
         />
       </button>

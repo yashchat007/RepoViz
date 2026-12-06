@@ -1,5 +1,7 @@
 import type { GraphEdgeVerb } from "@shared/types";
 
+import { inferFetchConnections } from "./fetch-route-edges";
+
 export function guessImportConnections(
   sourcePath: string,
   content: string,
@@ -28,14 +30,14 @@ export function guessImportConnections(
     }
   }
 
-  if (/fetch\s*\(/.test(content)) {
-    const apiLike = repoPaths.find((p) => p.includes("/api/"));
-    if (apiLike && !resolved.has(apiLike)) {
-      results.push({ targetPath: apiLike, verb: "fetches" });
+  for (const fetchEdge of inferFetchConnections(sourcePath, content, repoPaths)) {
+    if (!resolved.has(fetchEdge.targetPath)) {
+      resolved.add(fetchEdge.targetPath);
+      results.push(fetchEdge);
     }
   }
 
-  return results.slice(0, 8);
+  return results.slice(0, 12);
 }
 
 function resolveRelativeImport(
