@@ -28,7 +28,7 @@ import { FileNode } from "./nodes/file-node";
 const nodeTypes = { file: FileNode, class: ClassNode, cluster: ClusterNode };
 const edgeTypes = { verb: VerbEdge, dashed: DashedEdge };
 
-const FLOW_EDGE_BASE_OPACITY = 0.26;
+const FLOW_EDGE_BASE_OPACITY = 0.38;
 const FADED_EDGE_OPACITY = 0.12;
 
 const FLOW_MARKER = {
@@ -245,9 +245,10 @@ function DualGraphInner({
       if (ids.length > 0) {
         fitView({
           nodes: ids.map((id) => ({ id })),
-          padding: 0.14,
+          padding: 0.18,
           duration: 320,
-          maxZoom: 1.05,
+          minZoom: 0.35,
+          maxZoom: 1.15,
         });
       } else {
         fitView({ padding: 0.14, duration: 320 });
@@ -285,6 +286,7 @@ function DualGraphInner({
             type="button"
             onClick={() => setShowTooling((v) => !v)}
             aria-pressed={showTooling}
+            title={`${toolingCount} config, script, and test files`}
             className={[
               "repoviz-mono-chip h-7 text-[10px]",
               showTooling ? "text-[var(--accent)] border-[rgba(192,240,70,0.25)]" : "",

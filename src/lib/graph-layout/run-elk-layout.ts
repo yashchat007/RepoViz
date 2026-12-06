@@ -18,7 +18,7 @@ const LABEL_TOP = 18;
 const META_LAYOUT: Record<string, string> = {
   "elk.algorithm": "layered",
   "elk.direction": "RIGHT",
-  "elk.spacing.nodeNode": "48",
+  "elk.spacing.nodeNode": "36",
   "elk.padding": "[top=40,left=32,bottom=32,right=32]",
   "org.eclipse.elk.layered.spacing.nodeNodeBetweenLayers": "64",
   "org.eclipse.elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
@@ -188,26 +188,6 @@ export async function layoutFileGraph(
       positions.set(id, {
         x: origin.x + local.x,
         y: origin.y + local.y,
-      });
-    }
-  }
-
-  if (!showTooling) {
-    const hiddenTooling = graph.nodes.filter((n) => isToolingPath(n.path)).length;
-    if (hiddenTooling > 0) {
-      let minX = Infinity;
-      let maxY = 0;
-      for (const b of clusterBounds.values()) {
-        minX = Math.min(minX, b.x);
-        maxY = Math.max(maxY, b.y + b.height);
-      }
-      if (!Number.isFinite(minX)) minX = 0;
-      clusterBounds.set("cluster:tooling-hidden", {
-        x: minX,
-        y: maxY + 36,
-        width: 148,
-        height: 40,
-        label: `tooling (${hiddenTooling} hidden)`,
       });
     }
   }
