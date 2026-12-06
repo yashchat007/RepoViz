@@ -32,7 +32,7 @@ export function GraphFileSearch({
   };
 
   return (
-    <div className="absolute top-3 left-3 z-20 w-[min(100%,18rem)] pointer-events-auto">
+    <div className="absolute top-3 left-1/2 z-20 w-[min(100%,18rem)] -translate-x-1/2 pointer-events-auto">
       <label className="sr-only" htmlFor="graph-file-search">
         Search files in graph
       </label>

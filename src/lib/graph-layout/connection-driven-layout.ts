@@ -1,7 +1,8 @@
 import type { FileGraph, FileGraphEdge, FileGraphNode } from "@shared/types";
 
-export const FILE_NODE_WIDTH = 248;
-export const FILE_NODE_HEIGHT = 92;
+import { FILE_NODE_HEIGHT, FILE_NODE_WIDTH } from "./file-node-chrome";
+
+export { FILE_NODE_HEIGHT, FILE_NODE_WIDTH };
 
 export type LayoutPoint = { x: number; y: number };
 
@@ -14,8 +15,8 @@ export type FileLayoutResult = {
   fitNodeIds: string[];
 };
 
-const MIN_NODE_GAP_X = 36;
-const MIN_NODE_GAP_Y = 28;
+const MIN_NODE_GAP_X = 40;
+const MIN_NODE_GAP_Y = 36;
 const COMPONENT_GAP = 72;
 const TARGET_ASPECT = 1.35;
 
@@ -313,9 +314,13 @@ export function layoutFileGraphConnectionDriven(
     });
   }
 
+  const mainComponent =
+    components.reduce((best, cur) => (cur.length > best.length ? cur : best), components[0] ?? []) ??
+    [];
+
   return {
     positions,
     clusterBounds,
-    fitNodeIds: nodeIds,
+    fitNodeIds: mainComponent.length > 0 ? [...mainComponent].sort() : nodeIds,
   };
 }

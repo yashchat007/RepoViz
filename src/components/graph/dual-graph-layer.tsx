@@ -20,6 +20,10 @@ import {
 } from "@/lib/graph/assign-edge-handles";
 import { paintFileEdge } from "@/lib/graph/edge-paint";
 import {
+  FIT_VIEW_MAX_ZOOM,
+  READABLE_MIN_ZOOM,
+} from "@/lib/graph-layout/file-node-chrome";
+import {
   filterFileGraphForView,
 } from "@/lib/graph-layout/file-visibility";
 
@@ -144,6 +148,7 @@ function DualGraphInner({
         data: {
           path: n.path,
           category: n.category,
+          summary: n.summary,
           metrics: n.metrics,
           summarized: n.summarized,
           selected: selectedPath === n.path,
@@ -265,9 +270,10 @@ function DualGraphInner({
       }
       void fitView({
         nodes: [...neighborIds].map((id) => ({ id })),
-        padding: 0.28,
+        padding: 0.22,
         duration: reducedMotion ? 0 : 380,
-        maxZoom: 1.1,
+        minZoom: READABLE_MIN_ZOOM,
+        maxZoom: 1.05,
       });
     },
     [fitView, reducedMotion, routedEdges],
@@ -309,10 +315,10 @@ function DualGraphInner({
       if (ids.length > 0) {
         void fitView({
           nodes: ids.map((id) => ({ id })),
-          padding: 0.14,
+          padding: 0.1,
           duration: reducedMotion ? 0 : 280,
-          minZoom: 0.18,
-          maxZoom: 1,
+          minZoom: READABLE_MIN_ZOOM,
+          maxZoom: FIT_VIEW_MAX_ZOOM,
         });
       }
     }, 80);
@@ -333,11 +339,8 @@ function DualGraphInner({
           <CoverageLine coverage={coverage} />
         </p>
       )}
-      <div className="absolute left-4 top-3 z-10 flex items-center gap-2 pointer-events-none">
+      <div className="absolute left-3 top-11 z-[4] flex items-center gap-2 pointer-events-none flex-wrap max-w-[50%]">
         <p className="repoviz-section-label">import clusters</p>
-        <span className="font-mono text-[10px] lowercase text-[var(--text-muted)]">
-          connected files grouped · hubs near center
-        </span>
         {focusLocked && (
           <span className="repoviz-mono-chip text-[9px] pointer-events-auto">selection zoom · esc</span>
         )}
@@ -394,7 +397,7 @@ function DualGraphInner({
         nodesConnectable={false}
         elementsSelectable={false}
         onlyRenderVisibleElements
-        minZoom={0.15}
+        minZoom={0.38}
         maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
         className="repoviz-flow bg-transparent"
