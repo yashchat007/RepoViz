@@ -15,15 +15,15 @@ export function RepoOverviewPanel({
   repo?: string;
   className?: string;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
 
   if (!overview?.summary) return null;
 
   return (
     <div
-      className={`absolute left-4 top-14 z-10 max-w-md w-[min(100%,22rem)] pointer-events-auto ${className}`}
+      className={`absolute left-3 bottom-3 z-[5] max-w-md w-[min(100%,20rem)] pointer-events-auto ${className}`}
     >
-      <div className="repoviz-frosted rounded-2xl border border-[var(--border-panel)] overflow-hidden">
+      <div className="repoviz-frosted rounded-2xl border border-[var(--border-panel)] overflow-hidden shadow-lg">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -35,8 +35,8 @@ export function RepoOverviewPanel({
           <span className="font-mono text-[10px] text-[var(--text-muted)]">{open ? "▾" : "▸"}</span>
         </button>
         {open && (
-          <div className="px-4 py-3 space-y-3">
-            <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
+          <div className="px-4 py-3 space-y-3 max-h-[min(28vh,14rem)] overflow-y-auto">
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               {overview.summary}
             </p>
             {overview.bullets.length > 0 && (

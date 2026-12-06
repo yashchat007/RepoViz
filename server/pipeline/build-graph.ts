@@ -11,28 +11,28 @@ import {
   isPlaceholderSummaryText,
 } from "./unsummarized-analysis";
 
-function inspectorConnects(
+function inspectorConnectsFromEdges(
+  path: string,
   file: RepoFileBlob,
-  analysis: GeminiFileAnalysis,
+  fileEdges: FileGraphEdge[],
   allPaths: string[],
 ): FileInspectorData["connects"] {
-  const pathSet = new Set(allPaths);
-  const connects = analysis.connections
-    .filter((c) => pathSet.has(c.targetPath))
-    .map((c) => ({
-      label: c.targetPath,
-      detail: c.verb,
-      external: false,
+  const outgoing = fileEdges
+    .filter((e) => e.source === path)
+    .sort((a, b) => a.target.localeCompare(b.target))
+    .map((e) => ({
+      label: e.target,
+      detail: e.verb,
+      external: false as const,
     }));
 
-  for (const ext of listExternalModuleImports(file.path, file.content, allPaths)) {
-    connects.push({
-      label: ext.label,
-      detail: "external package",
-      external: true,
-    });
-  }
-  return connects;
+  const external = listExternalModuleImports(file.path, file.content, allPaths).map((ext) => ({
+    label: ext.label,
+    detail: "external package",
+    external: true as const,
+  }));
+
+  return [...outgoing, ...external];
 }
 
 function summarizedFromAnalysis(
@@ -83,7 +83,18 @@ export function buildGraphFromAnalyses(
     const analysis = normalizeFileAnalysis(raw, file.path);
     const { summarized, reason } = summarizedFromAnalysis(analysis, tooling);
 
-    const importCount = analysis.connections.filter((c) => c.verb === "imports").length;
+    const resolvedImports = guessImportConnections(file.path, file.content, allPaths);
+    const fileEdgeList: FileGraphEdge[] = [];
+    const addLocalEdge = (source: string, target: string, verb: string) => {
+      const before = edges.length;
+      addEdge(source, target, verb);
+      if (edges.length > before) fileEdgeList.push(edges[edges.length - 1]!);
+    };
+    for (const conn of resolvedImports) {
+      addLocalEdge(file.path, conn.targetPath, conn.verb);
+    }
+
+    const importCount = fileEdgeList.filter((e) => e.verb === "imports").length;
     const metrics = `${importCount} imports · ${file.lineCount} lines`;
 
     nodes.push({
@@ -99,7 +110,7 @@ export function buildGraphFromAnalyses(
       path: file.path,
       summary: summarized ? analysis.summary : "",
       bullets: summarized ? analysis.bullets : [],
-      connects: inspectorConnects(file, analysis, allPaths),
+      connects: inspectorConnectsFromEdges(file.path, file, fileEdgeList, allPaths),
       codePreview: file.content.split("\n").slice(0, 24).join("\n"),
       category: analysis.category,
       metrics,
@@ -107,13 +118,6 @@ export function buildGraphFromAnalyses(
       notSummarizedReason: summarized ? undefined : reason,
       contentSha: file.sha,
     };
-
-    for (const conn of analysis.connections) {
-      addEdge(file.path, conn.targetPath, conn.verb);
-    }
-    for (const conn of guessImportConnections(file.path, file.content, allPaths)) {
-      addEdge(file.path, conn.targetPath, conn.verb);
-    }
 
     if (analysis.classes.length > 0) {
       classGraphs[file.path] = {
@@ -159,8 +163,8 @@ export function buildPartialFileFromAnalysis(
   const normalized = normalizeFileAnalysis(analysis, file.path);
   const tooling = options.isToolingPath(file.path);
   const { summarized, reason } = summarizedFromAnalysis(normalized, tooling);
-  const importCount = normalized.connections.filter((c) => c.verb === "imports").length;
-  const metrics = `${importCount} imports · ${file.lineCount} lines`;
+  const resolvedImports = guessImportConnections(file.path, file.content, allPaths);
+  const metrics = `${resolvedImports.filter((c) => c.verb === "imports").length} imports · ${file.lineCount} lines`;
 
   const node: FileGraphNode = {
     id: file.path,
@@ -175,7 +179,18 @@ export function buildPartialFileFromAnalysis(
     path: file.path,
     summary: summarized ? normalized.summary : "",
     bullets: summarized ? normalized.bullets : [],
-    connects: inspectorConnects(file, normalized, allPaths),
+    connects: [
+      ...resolvedImports.map((c) => ({
+        label: c.targetPath,
+        detail: c.verb,
+        external: false as const,
+      })),
+      ...listExternalModuleImports(file.path, file.content, allPaths).map((ext) => ({
+        label: ext.label,
+        detail: "external package",
+        external: true as const,
+      })),
+    ],
     codePreview: file.content.split("\n").slice(0, 24).join("\n"),
     category: normalized.category,
     metrics,
@@ -193,7 +208,7 @@ export function buildPartialFileFromAnalysis(
     edges.push({ id: key, source, target, verb });
   };
 
-  for (const conn of normalized.connections) {
+  for (const conn of resolvedImports) {
     addEdge(file.path, conn.targetPath, conn.verb);
   }
 

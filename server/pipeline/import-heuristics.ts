@@ -40,7 +40,7 @@ export function guessImportConnections(
   return results.slice(0, 24);
 }
 
-/** Package / bare specifiers that do not resolve to in-repo paths (shown as external in inspector). */
+/** Package specifiers that do not resolve to in-repo paths (never relative paths). */
 export function listExternalModuleImports(
   sourcePath: string,
   content: string,
@@ -59,12 +59,8 @@ export function listExternalModuleImports(
     for (const match of content.matchAll(re)) {
       const spec = match[1];
       if (!spec || spec.startsWith("node:")) continue;
-      if (spec.startsWith(".") || spec.startsWith("@/") || spec.startsWith("~/")) {
-        const internal = resolveModuleSpecifier(sourcePath, spec, pathSet);
-        if (internal) continue;
-      } else if (resolveModuleSpecifier(sourcePath, spec, pathSet)) {
-        continue;
-      }
+      if (isRelativeOrAliasSpecifier(spec)) continue;
+      if (resolveModuleSpecifier(sourcePath, spec, pathSet)) continue;
       if (seen.has(spec)) continue;
       seen.add(spec);
       out.push({ specifier: spec, label: spec });
@@ -74,17 +70,20 @@ export function listExternalModuleImports(
   return out.slice(0, 32);
 }
 
-function resolveModuleSpecifier(
+function isRelativeOrAliasSpecifier(spec: string): boolean {
+  return spec.startsWith(".") || spec.startsWith("@/") || spec.startsWith("~/");
+}
+
+export function resolveModuleSpecifier(
   fromPath: string,
   spec: string,
   pathSet: Set<string>,
 ): string | null {
   if (spec.startsWith("@/")) {
-    return resolveBarePath(`src/${spec.slice(2)}`, pathSet);
+    return firstExistingPath(`src/${spec.slice(2)}`, pathSet);
   }
   if (spec.startsWith("~/")) {
-    const tail = spec.slice(2);
-    return resolveBarePath(`src/${tail}`, pathSet);
+    return firstExistingPath(`src/${spec.slice(2)}`, pathSet);
   }
   if (spec.startsWith(".")) {
     return resolveRelativeImport(fromPath, spec, pathSet);
@@ -92,16 +91,44 @@ function resolveModuleSpecifier(
   return null;
 }
 
-function resolveBarePath(path: string, pathSet: Set<string>): string | null {
-  const candidates = [
-    path,
-    `${path}.ts`,
-    `${path}.tsx`,
-    `${path}.js`,
-    `${path}/index.ts`,
-    `${path}/index.tsx`,
-  ];
-  return candidates.find((c) => pathSet.has(c)) ?? null;
+function firstExistingPath(path: string, pathSet: Set<string>): string | null {
+  for (const candidate of pathCandidates(path)) {
+    if (pathSet.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** TypeScript ESM: `./foo.js` in source often maps to `foo.ts` / `foo.tsx` on disk. */
+function pathCandidates(path: string): string[] {
+  const out: string[] = [];
+  const add = (p: string) => {
+    if (!out.includes(p)) out.push(p);
+  };
+
+  add(path);
+
+  if (path.endsWith(".js")) {
+    const base = path.slice(0, -3);
+    add(`${base}.ts`);
+    add(`${base}.tsx`);
+    add(`${base}.js`);
+    add(`${base}/index.ts`);
+    add(`${base}/index.tsx`);
+    return out;
+  }
+  if (path.endsWith(".jsx")) {
+    const base = path.slice(0, -4);
+    add(`${base}.tsx`);
+    add(`${base}.ts`);
+    return out;
+  }
+
+  add(`${path}.ts`);
+  add(`${path}.tsx`);
+  add(`${path}.js`);
+  add(`${path}/index.ts`);
+  add(`${path}/index.tsx`);
+  return out;
 }
 
 function resolveRelativeImport(
@@ -110,22 +137,17 @@ function resolveRelativeImport(
   pathSet: Set<string>,
 ): string | null {
   const dir = fromPath.split("/").slice(0, -1);
-  const parts = rel.replace(/^\.\//, "").split("/");
+  const parts = rel.split("/");
   const stack = [...dir];
 
   for (const part of parts) {
     if (part === "..") stack.pop();
-    else if (part !== ".") stack.push(part);
+    else if (part !== "." && part !== "") stack.push(part);
   }
 
-  const candidates = [
-    stack.join("/"),
-    `${stack.join("/")}.ts`,
-    `${stack.join("/")}.tsx`,
-    `${stack.join("/")}.js`,
-    `${stack.join("/")}/index.ts`,
-    `${stack.join("/")}/index.tsx`,
-  ];
-
-  return candidates.find((c) => pathSet.has(c)) ?? null;
+  const joined = stack.join("/");
+  for (const candidate of pathCandidates(joined)) {
+    if (pathSet.has(candidate)) return candidate;
+  }
+  return null;
 }

@@ -112,7 +112,7 @@ export function CollapsibleFileTree({
         </div>
       ) : (
         <div
-          className="hidden lg:flex shrink-0 flex-col min-h-0 relative transition-[width] duration-200 ease-out"
+          className="hidden lg:flex shrink-0 flex-col h-full min-h-0 max-h-full overflow-hidden relative transition-[width] duration-200 ease-out"
           style={{ width }}
         >
           <button
