@@ -3,6 +3,7 @@
 import { Handle, Position, type NodeProps, useViewport } from "@xyflow/react";
 import { memo, useCallback, useMemo } from "react";
 
+import { useGraphInteraction } from "@/components/graph/graph-interaction-context";
 import { handleOffsetPercent } from "@/lib/graph/assign-edge-handles";
 import { inferFileFlowRole } from "@/lib/graph-layout/file-role";
 import {
@@ -36,6 +37,7 @@ function roleLabel(path: string, category?: string): string {
 
 function FileNodeComponent({ id, data }: NodeProps) {
   const d = data as FileNodeData;
+  const { isNeighborOfFocus } = useGraphInteraction();
   const { zoom } = useViewport();
   const lod = useMemo(() => lodForZoom(zoom), [zoom]);
 
@@ -56,12 +58,13 @@ function FileNodeComponent({ id, data }: NodeProps) {
   }, [d, ready]);
 
   const compact = lod === "compact";
+  const dimmed = d.dimmed === true || !isNeighborOfFocus(id);
 
   return (
     <div
       className="relative repoviz-file-node"
       style={{
-        opacity: d.dimmed ? 0.42 : ghost ? 0.58 : 1,
+        opacity: dimmed ? 0.42 : ghost ? 0.58 : 1,
         width: FILE_NODE_WIDTH,
         minHeight: compact ? 56 : FILE_NODE_HEIGHT,
       }}

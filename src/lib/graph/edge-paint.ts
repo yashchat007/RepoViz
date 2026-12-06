@@ -15,7 +15,7 @@ export function paintFileEdge(
   edge: RoutedFileEdge,
   focusId: string | null,
   showAllEdges: boolean,
-  visibleIds: Set<string>,
+  visibleIds: ReadonlySet<string>,
   focusLocked: boolean,
   options?: { bundled?: boolean },
 ): EdgePaint {
