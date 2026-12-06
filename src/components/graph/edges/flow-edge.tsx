@@ -27,6 +27,9 @@ export type FlowEdgeData = {
   curvatureIndex?: number;
   parallelCount?: number;
   pulseSelected?: boolean;
+  thin?: boolean;
+  bundled?: boolean;
+  bundleCount?: number;
 };
 
 function FlowEdgeComponent({
@@ -77,50 +80,68 @@ function FlowEdgeComponent({
       ? edgeSentence(edgeData.sourcePath, edgeData.targetPath, verb)
       : String(verb);
 
-  const showChip = zoom >= 0.42 && Boolean(edgeData?.showLabel) && opacity > 0.2;
+  const thin = Boolean(edgeData?.thin) && !edgeData?.bright;
+  const bundled = Boolean(edgeData?.bundled);
+  const showChip =
+    zoom >= 0.42 && Boolean(edgeData?.showLabel) && opacity > 0.2 && !thin;
   const showHoverLine = hovered || Boolean(edgeData?.bright);
 
   let stroke = visual.stroke;
-  let strokeWidth = dimmed ? 1.6 : 2.8;
+  let strokeWidth = thin ? 0.85 : dimmed ? 1.4 : 2.6;
+  if (bundled && !edgeData?.bright) {
+    stroke = "rgba(160,170,150,0.85)";
+    strokeWidth = 2.2;
+  }
   if (edgeData?.direction === "outgoing" && !dimmed) {
     stroke = "rgba(212,255,82,1)";
-    strokeWidth = 3.2;
+    strokeWidth = 3.4;
   }
   if (edgeData?.direction === "incoming" && !dimmed) {
     stroke = "rgba(94,200,255,0.98)";
-    strokeWidth = 3;
+    strokeWidth = 3.1;
   }
+
+  const labelText = bundled
+    ? `${edgeData?.bundleCount ?? 0} cross-cluster links`
+    : sentence;
 
   return (
     <>
       <g
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        style={{ pointerEvents: "stroke" }}
+        style={{ pointerEvents: thin && !bundled ? "none" : "stroke" }}
       >
-        <path
-          d={path}
-          fill="none"
-          stroke={visual.glow}
-          strokeWidth={showHoverLine ? 12 : 9}
-          strokeLinecap="round"
-          opacity={opacity * (showHoverLine ? 0.5 : 0.25)}
-          style={{ pointerEvents: "none", filter: "blur(4px)" }}
-        />
+        {showHoverLine && (
+          <path
+            d={path}
+            fill="none"
+            stroke={visual.glow}
+            strokeWidth={12}
+            strokeLinecap="round"
+            opacity={opacity * 0.45}
+            style={{ pointerEvents: "none", filter: "blur(4px)" }}
+          />
+        )}
         <BaseEdge
           id={id}
           path={path}
-          interactionWidth={18}
-          markerEnd={`url(#repoviz-arrow-${markerId(visual.kind)})`}
+          interactionWidth={thin && !bundled ? 4 : 18}
+          markerEnd={
+            thin && !bundled
+              ? undefined
+              : `url(#repoviz-arrow-${markerId(visual.kind)})`
+          }
           style={{
             stroke,
             strokeWidth: showHoverLine ? strokeWidth + 0.6 : strokeWidth,
-            strokeDasharray: visual.dashed ? "7 5" : undefined,
+            strokeDasharray:
+              bundled || visual.dashed ? (bundled ? "6 4" : "7 5") : undefined,
             opacity,
           }}
         />
       </g>
-      {(showChip || hovered) && (
+      {(showChip || hovered || (bundled && opacity > 0.3)) && (
         <EdgeLabelRenderer>
           <div
             style={{
@@ -132,12 +153,12 @@ function FlowEdgeComponent({
             }}
             className={[
               "font-mono text-[10px] lowercase px-2 py-1 rounded-lg border",
-              hovered
+              hovered || edgeData?.bright
                 ? "bg-[var(--bg-surface-2)] border-[var(--accent)] text-[var(--text-primary)]"
                 : "bg-[rgba(17,19,14,0.85)] border-[var(--border-panel)] text-[var(--text-muted)]",
             ].join(" ")}
           >
-            {sentence}
+            {labelText}
           </div>
         </EdgeLabelRenderer>
       )}

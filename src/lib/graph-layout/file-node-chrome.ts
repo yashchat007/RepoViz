@@ -9,7 +9,7 @@ export const FIT_VIEW_MAX_ZOOM = 0.78;
 export type FileNodeLod = "compact" | "full";
 
 export function lodForZoom(zoom: number): FileNodeLod {
-  return zoom >= 0.5 ? "full" : "compact";
+  return zoom >= READABLE_MIN_ZOOM - 0.04 ? "full" : "compact";
 }
 
 export function summarySnippet(summary: string, maxChars = 110): string {

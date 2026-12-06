@@ -1,5 +1,11 @@
 import type { FileGraph, FileGraphEdge, FileGraphNode } from "@shared/types";
 
+import {
+  buildCrossClusterBundles,
+  clusterLabelForPaths,
+  type ClusterBundleEdge,
+} from "@/lib/graph/cluster-edge-display";
+
 import { FILE_NODE_HEIGHT, FILE_NODE_WIDTH } from "./file-node-chrome";
 
 export { FILE_NODE_HEIGHT, FILE_NODE_WIDTH };
@@ -13,11 +19,14 @@ export type FileLayoutResult = {
     { x: number; y: number; width: number; height: number; label: string }
   >;
   fitNodeIds: string[];
+  nodeClusterKey: Map<string, string>;
+  hubByCluster: Map<string, string>;
+  bundleEdges: ClusterBundleEdge[];
 };
 
-const MIN_NODE_GAP_X = 40;
-const MIN_NODE_GAP_Y = 36;
-const COMPONENT_GAP = 72;
+const MIN_NODE_GAP_X = 48;
+const MIN_NODE_GAP_Y = 44;
+const COMPONENT_GAP = 140;
 const TARGET_ASPECT = 1.35;
 
 type Pair = { source: string; target: string };
@@ -264,9 +273,22 @@ export function layoutFileGraphConnectionDriven(
   const pairs = layoutEdgesForClustering(graph.edges);
   const components = connectedComponents(nodeIds, pairs);
 
+  const nodeClusterKey = new Map<string, string>();
+  const hubByCluster = new Map<string, string>();
+
   const laidOut = components.map((members, index) => {
+    const clusterKey = `cc-${index}-${members[0]}`;
+    const hub = hubForComponent(members, pairs);
+    hubByCluster.set(clusterKey, hub);
+    for (const m of members) nodeClusterKey.set(m, clusterKey);
     const { positions, width, height } = layoutComponent(members, pairs);
-    return { positions, width, height, key: `cc-${index}-${members[0]}` };
+    return {
+      positions,
+      width,
+      height,
+      key: clusterKey,
+      label: clusterLabelForPaths(members),
+    };
   });
 
   const positions = packComponents(laidOut);
@@ -288,7 +310,6 @@ export function layoutFileGraphConnectionDriven(
     { x: number; y: number; width: number; height: number; label: string }
   >();
 
-  let cursor = 0;
   for (const comp of laidOut) {
     const ids = [...comp.positions.keys()].sort();
     let minX = Infinity;
@@ -306,13 +327,19 @@ export function layoutFileGraphConnectionDriven(
     if (!Number.isFinite(minX)) continue;
     const key = `cluster:${comp.key}`;
     clusterBounds.set(key, {
-      x: minX - 16,
-      y: minY - 28,
-      width: maxX - minX + 32,
-      height: maxY - minY + 44,
-      label: `cluster ${++cursor}`,
+      x: minX - 24,
+      y: minY - 36,
+      width: maxX - minX + 48,
+      height: maxY - minY + 52,
+      label: comp.label,
     });
   }
+
+  const bundleEdges = buildCrossClusterBundles(
+    graph.edges.filter((e) => e.verb === "imports" || e.verb === "fetches"),
+    nodeClusterKey,
+    hubByCluster,
+  );
 
   const mainComponent =
     components.reduce((best, cur) => (cur.length > best.length ? cur : best), components[0] ?? []) ??
@@ -322,5 +349,8 @@ export function layoutFileGraphConnectionDriven(
     positions,
     clusterBounds,
     fitNodeIds: mainComponent.length > 0 ? [...mainComponent].sort() : nodeIds,
+    nodeClusterKey,
+    hubByCluster,
+    bundleEdges,
   };
 }

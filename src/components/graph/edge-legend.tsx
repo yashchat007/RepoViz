@@ -7,28 +7,31 @@ const ITEMS = [
   { color: "#a0aa96", label: "other", style: "dotted" },
 ] as const;
 
-export function EdgeLegend() {
+export function EdgeLegend({ className = "" }: { className?: string }) {
   return (
     <div
-      className="repoviz-frosted pointer-events-none absolute right-4 bottom-4 z-10 flex flex-wrap gap-2 rounded-xl border border-[var(--border-panel)] px-3 py-2 max-w-[min(100%,20rem)]"
+      className={[
+        "repoviz-frosted pointer-events-none flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[var(--border-panel)] px-2.5 py-1",
+        className,
+      ].join(" ")}
       aria-label="Edge legend"
     >
       {ITEMS.map((item) => (
         <span
           key={item.label}
-          className="inline-flex items-center gap-1.5 font-mono text-[9px] lowercase text-[var(--text-muted)]"
+          className="inline-flex items-center gap-1 font-mono text-[8px] lowercase text-[var(--text-muted)]"
         >
-          <svg width="28" height="10" aria-hidden>
+          <svg width="22" height="8" aria-hidden>
             <line
               x1="0"
-              y1="5"
-              x2="20"
-              y2="5"
+              y1="4"
+              x2="16"
+              y2="4"
               stroke={item.color}
-              strokeWidth="2"
-              strokeDasharray={item.style === "dashed" ? "4 3" : item.style === "dotted" ? "1 3" : undefined}
+              strokeWidth="1.5"
+              strokeDasharray={item.style === "dashed" ? "3 2" : item.style === "dotted" ? "1 2" : undefined}
             />
-            <polygon points="22,5 18,2 18,8" fill={item.color} />
+            <polygon points="18,4 15,2 15,6" fill={item.color} />
           </svg>
           {item.label}
         </span>

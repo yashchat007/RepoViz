@@ -18,11 +18,11 @@ import {
   maxHandlesForNode,
   routeFileEdges,
 } from "@/lib/graph/assign-edge-handles";
+import { filterIntraClusterEdges } from "@/lib/graph/cluster-edge-display";
 import { paintFileEdge } from "@/lib/graph/edge-paint";
 import {
   FILE_NODE_HEIGHT,
   FILE_NODE_WIDTH,
-  FIT_VIEW_MAX_ZOOM,
   READABLE_MIN_ZOOM,
 } from "@/lib/graph-layout/file-node-chrome";
 import {
@@ -190,31 +190,86 @@ function DualGraphInner({
   const edges: Edge[] = useMemo(() => {
     void hoverTick;
     const focus = hoverRef.current ?? selectedPath;
+    const clusterMode = !focus && !showAllEdges;
+    const nodeClusterKey = layout?.file.nodeClusterKey;
 
-    const fileEdges: Edge[] = routedEdges.map((e) => {
-      const paint = paintFileEdge(e, focus, showAllEdges, visibleIds, focusLocked);
-      return {
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        sourceHandle: e.sourceHandle,
-        targetHandle: e.targetHandle,
-        type: "flow",
-        style: { opacity: paint.opacity },
-        data: {
-          verb: e.verb,
-          sourcePath: e.source,
-          targetPath: e.target,
-          showLabel: paint.showLabel,
-          bright: paint.bright,
-          dimmed: paint.dimmed,
-          direction: paint.direction,
-          curvatureIndex: e.curvatureIndex,
-          parallelCount: e.parallelCount,
-          pulseSelected: paint.pulseSelected,
+    const routedForPaint =
+      clusterMode && nodeClusterKey
+        ? filterIntraClusterEdges(routedEdges, nodeClusterKey)
+        : routedEdges;
+
+    const fileEdges = routedForPaint.flatMap((e) => {
+        const paint = paintFileEdge(e, focus, showAllEdges, visibleIds, focusLocked);
+        if (paint.hidden) return [];
+        return [{
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourceHandle: e.sourceHandle,
+          targetHandle: e.targetHandle,
+          type: "flow",
+          style: { opacity: paint.opacity },
+          data: {
+            verb: e.verb,
+            sourcePath: e.source,
+            targetPath: e.target,
+            showLabel: paint.showLabel,
+            bright: paint.bright,
+            dimmed: paint.dimmed,
+            direction: paint.direction,
+            curvatureIndex: e.curvatureIndex,
+            parallelCount: e.parallelCount,
+            pulseSelected: paint.pulseSelected,
+          thin: paint.thin,
         },
-      };
-    });
+        }];
+      });
+
+  const bundleEdges: Edge[] =
+    clusterMode && layout?.file.bundleEdges
+      ? layout.file.bundleEdges.map((b) => {
+          const paint = paintFileEdge(
+            {
+              id: b.id,
+              source: b.source,
+              target: b.target,
+              verb: "imports",
+              sourceHandle: "out-0",
+              targetHandle: "in-0",
+              curvatureIndex: 0,
+              parallelCount: 1,
+            },
+            focus,
+            showAllEdges,
+            visibleIds,
+            focusLocked,
+            { bundled: true },
+          );
+          return {
+            id: b.id,
+            source: b.source,
+            target: b.target,
+            sourceHandle: "out-0",
+            targetHandle: "in-0",
+            type: "flow",
+            style: { opacity: paint.opacity },
+            data: {
+              verb: "imports",
+              sourcePath: b.source,
+              targetPath: b.target,
+              showLabel: paint.showLabel,
+              bright: paint.bright,
+              dimmed: paint.dimmed,
+              direction: "neutral",
+              curvatureIndex: (b.id.length % 5) - 2,
+              parallelCount: 1,
+              bundled: true,
+              bundleCount: b.count,
+              thin: false,
+            },
+          } satisfies Edge;
+        })
+      : [];
 
     const classEdges: Edge[] = classGraph.edges.map((e) => {
       const source = `class-${e.source}`;
@@ -252,12 +307,13 @@ function DualGraphInner({
           }))
         : [];
 
-    return [...fileEdges, ...classEdges, ...bridgeEdges];
+    return [...fileEdges, ...bundleEdges, ...classEdges, ...bridgeEdges];
   }, [
     classGraph.edges,
     classGraph.nodes,
     focusLocked,
     hoverTick,
+    layout,
     routedEdges,
     selectedPath,
     showAllEdges,
@@ -355,19 +411,19 @@ function DualGraphInner({
       className="relative flex flex-1 flex-col min-h-0 max-h-full overflow-hidden repoviz-graph-surface"
     >
       <GraphEdgeMarkers />
-      <EdgeLegend />
-      {coverage && coverage.mapped > 0 && (
-        <p className="absolute right-4 top-3 z-10 pointer-events-none">
-          <CoverageLine coverage={coverage} />
-        </p>
-      )}
       <div className="absolute left-3 top-11 z-[4] flex items-center gap-2 pointer-events-none flex-wrap max-w-[50%]">
         <p className="repoviz-section-label">import clusters</p>
         {focusLocked && (
           <span className="repoviz-mono-chip text-[9px] pointer-events-auto">selection zoom · esc</span>
         )}
       </div>
-      <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[50%]">
+      <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[min(100%,36rem)]">
+        <EdgeLegend />
+        {coverage && coverage.mapped > 0 && (
+          <p className="pointer-events-none shrink-0">
+            <CoverageLine coverage={coverage} />
+          </p>
+        )}
         {computing && (
           <span className="repoviz-frosted h-7 rounded-full border border-[var(--border-panel)] px-2.5 text-[10px] text-[var(--text-muted)] flex items-center">
             laying out…
@@ -397,7 +453,7 @@ function DualGraphInner({
               : "text-[var(--text-muted)] hover:border-[rgba(255,255,255,0.12)]",
           ].join(" ")}
         >
-          {showAllEdges ? "edges: all" : "edges: focus"}
+          {showAllEdges ? "edges: all" : "edges: clusters"}
         </button>
       </div>
       <ReactFlow

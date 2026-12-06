@@ -119,7 +119,7 @@ function FileNodeComponent({ id, data }: NodeProps) {
                 : "text-[var(--accent)] border-[rgba(192,240,70,0.28)]",
             ].join(" ")}
           >
-            {d.summarized === false ? "pending" : chip}
+            {d.summarized === false ? "not summarized" : chip}
           </span>
         </div>
 

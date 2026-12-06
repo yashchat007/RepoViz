@@ -7,6 +7,8 @@ export type EdgePaint = {
   dimmed: boolean;
   direction: "outgoing" | "incoming" | "neutral";
   pulseSelected: boolean;
+  thin: boolean;
+  hidden: boolean;
 };
 
 export function paintFileEdge(
@@ -15,6 +17,7 @@ export function paintFileEdge(
   showAllEdges: boolean,
   visibleIds: Set<string>,
   focusLocked: boolean,
+  options?: { bundled?: boolean },
 ): EdgePaint {
   if (!visibleIds.has(edge.source) || !visibleIds.has(edge.target)) {
     return {
@@ -24,28 +27,48 @@ export function paintFileEdge(
       dimmed: true,
       direction: "neutral",
       pulseSelected: false,
+      thin: true,
+      hidden: true,
     };
   }
 
-  if (!focusId) {
-    if (showAllEdges) {
+  if (options?.bundled) {
+    if (focusId) {
       return {
-        opacity: 0.78,
+        opacity: 0.12,
         showLabel: false,
         bright: false,
-        dimmed: false,
+        dimmed: true,
         direction: "neutral",
         pulseSelected: false,
+        thin: true,
+        hidden: false,
       };
     }
     return {
-      opacity: 0.52,
-      showLabel: false,
+      opacity: 0.42,
+      showLabel: true,
       bright: false,
       dimmed: false,
       direction: "neutral",
       pulseSelected: false,
+      thin: false,
+      hidden: false,
     };
+  }
+
+  if (!focusId) {
+    const faint = {
+      opacity: showAllEdges ? 0.1 : 0.055,
+      showLabel: false,
+      bright: false,
+      dimmed: false,
+      direction: "neutral" as const,
+      pulseSelected: false,
+      thin: true,
+      hidden: false,
+    };
+    return faint;
   }
 
   const outgoing = edge.source === focusId;
@@ -54,21 +77,25 @@ export function paintFileEdge(
 
   if (!incident) {
     return {
-      opacity: focusLocked ? 0.06 : 0.12,
+      opacity: focusLocked ? 0 : 0.04,
       showLabel: false,
       bright: false,
       dimmed: true,
       direction: "neutral",
       pulseSelected: false,
+      thin: true,
+      hidden: true,
     };
   }
 
   return {
-    opacity: outgoing ? 1 : 0.95,
+    opacity: 1,
     showLabel: true,
     bright: true,
     dimmed: false,
     direction: outgoing ? "outgoing" : "incoming",
     pulseSelected: focusLocked && outgoing,
+    thin: false,
+    hidden: false,
   };
 }

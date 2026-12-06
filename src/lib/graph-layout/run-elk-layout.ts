@@ -100,5 +100,5 @@ export function graphLayoutKey(
 ): string {
   const nodeIds = fileGraph.nodes.map((n) => n.id).join("\0");
   const edgeIds = fileGraph.edges.map((e) => e.id).join("\0");
-  return `${nodeIds}|${edgeIds}|${selectedPath ?? ""}|tooling:${showTooling ? 1 : 0}|layout:v2`;
+  return `${nodeIds}|${edgeIds}|${selectedPath ?? ""}|tooling:${showTooling ? 1 : 0}|layout:v3`;
 }
