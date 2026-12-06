@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { SignInButton } from "@clerk/nextjs";
 
-import { AmbientRibbons } from "@/components/ui/ambient-ribbons";
+import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { Logo } from "@/components/ui/logo";
 
 export default async function HomePage() {
@@ -10,7 +10,7 @@ export default async function HomePage() {
 
   return (
     <div className="repoviz-canvas min-h-screen flex flex-col relative">
-      <AmbientRibbons intense />
+      <AmbientSwirl vivid />
       <div className="relative z-[2] flex flex-col min-h-screen">
         <header className="repoviz-frosted border-x-0 border-t-0 px-6 h-14 flex items-center justify-between">
           <Logo />

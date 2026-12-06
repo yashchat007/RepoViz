@@ -47,13 +47,13 @@ export function RepoSelector({
         disabled={disabled}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
-        className="flex-1 min-w-0 bg-transparent border-0 outline-none ring-0 font-mono text-[12px] tracking-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-60"
+        className="flex-1 min-w-0 bg-transparent border-0 outline-none ring-0 font-mono text-[14px] tracking-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-60"
         placeholder="owner/repo or github.com/owner/repo"
       />
       <button
         type="submit"
         disabled={disabled || !value.trim()}
-        className="repoviz-lime-button shrink-0 text-[11px] px-3.5 py-1 disabled:opacity-50"
+        className="repoviz-lime-button shrink-0 text-[14px] px-4 py-1.5 disabled:opacity-50"
       >
         Analyze
       </button>

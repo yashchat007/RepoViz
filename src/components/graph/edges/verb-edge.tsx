@@ -39,18 +39,34 @@ export function VerbEdge({
   const opacity =
     typeof opacityRaw === "number" ? opacityRaw : opacityRaw != null ? Number(opacityRaw) || 1 : 1;
   const bright = Boolean(edgeData?.bright);
-  const stroke = bright ? "var(--edge-bright)" : "var(--edge-stroke)";
-  const showLabel = edgeData?.showLabel !== false && opacity > 0.35;
+  const showLabel = edgeData?.showLabel !== false && opacity > 0.32;
+  const glowFilter = bright
+    ? "drop-shadow(0 0 10px rgba(192,240,70,0.95)) drop-shadow(0 0 3px rgba(192,240,70,1))"
+    : "drop-shadow(0 0 6px rgba(192,240,70,0.4))";
 
   return (
     <>
+      <path
+        d={edgePath}
+        fill="none"
+        stroke="rgba(192,240,70,0.35)"
+        strokeWidth={bright ? 10 : 7}
+        style={{
+          opacity: opacity * (bright ? 0.55 : 0.4),
+          filter: "blur(5px)",
+          pointerEvents: "none",
+        }}
+      />
       <BaseEdge
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
+        className={bright ? "repoviz-edge-wire repoviz-edge-wire--bright" : "repoviz-edge-wire"}
         style={{
-          stroke,
-          strokeWidth: bright ? 2 : 1.5,
+          stroke: bright ? "var(--edge-bright)" : "rgba(192, 240, 70, 0.62)",
+          strokeWidth: bright ? 2.5 : 2,
+          opacity,
+          filter: glowFilter,
           ...style,
         }}
       />
@@ -63,7 +79,7 @@ export function VerbEdge({
               pointerEvents: "all",
               opacity,
             }}
-            className="repoviz-mono-chip py-0.5 px-2 text-[9px]"
+            className="repoviz-mono-chip py-1 px-2.5 text-[11px]"
           >
             {String(label)}
           </div>

@@ -57,7 +57,7 @@ function FolderBranch({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.04)] rounded-lg"
+        className="w-full flex items-center gap-1.5 px-2 py-2 text-[14px] text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.04)] rounded-lg"
       >
         <span className="text-[10px] text-[var(--text-muted)]">{isOpen ? "▾" : "▸"}</span>
         <span className="font-mono lowercase">{folder.name}/</span>
@@ -73,7 +73,7 @@ function FolderBranch({
                   type="button"
                   onClick={() => onSelect(path)}
                   className={[
-                    "w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 font-mono text-[12px]",
+                    "w-full flex items-center justify-between gap-2 rounded-lg px-2 py-2 font-mono text-[14px]",
                     selected
                       ? "bg-[rgba(192,240,70,0.1)] text-[var(--text-primary)] border border-[rgba(192,240,70,0.2)]"
                       : "text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.04)]",

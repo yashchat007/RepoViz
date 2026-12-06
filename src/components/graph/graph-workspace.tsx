@@ -11,7 +11,7 @@ import { InspectorPanel } from "@/components/layout/inspector-panel";
 import { NoticesChip } from "@/components/layout/notices-chip";
 import { RepoSelector } from "@/components/layout/repo-selector";
 import { TopBarActions } from "@/components/layout/top-bar-actions";
-import { AmbientRibbons } from "@/components/ui/ambient-ribbons";
+import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { Logo } from "@/components/ui/logo";
 import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
 import { collectWorkspaceNotices } from "@/lib/workspace-notices";
@@ -179,8 +179,8 @@ export function GraphWorkspace() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] relative">
-      <AmbientRibbons />
+    <div className="min-h-screen flex flex-col bg-transparent text-[var(--text-primary)] relative">
+      <AmbientSwirl vivid />
       <div className="relative z-[1] flex flex-col min-h-screen">{children}</div>
     </div>
   );
@@ -200,7 +200,7 @@ function WorkspaceHeader({
   notices: string[];
 }) {
   return (
-    <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)_minmax(0,1fr)] items-center gap-3 shrink-0">
+    <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)_minmax(0,1fr)] items-center gap-3 shrink-0 overflow-visible">
       <div className="justify-self-start min-w-0 flex items-center gap-2">
         <Logo href="/app/graph" />
       </div>

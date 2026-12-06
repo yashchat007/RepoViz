@@ -245,10 +245,10 @@ function DualGraphInner({
       if (ids.length > 0) {
         fitView({
           nodes: ids.map((id) => ({ id })),
-          padding: 0.18,
+          padding: 0.22,
           duration: 320,
-          minZoom: 0.35,
-          maxZoom: 1.15,
+          minZoom: 0.28,
+          maxZoom: 0.88,
         });
       } else {
         fitView({ padding: 0.14, duration: 320 });

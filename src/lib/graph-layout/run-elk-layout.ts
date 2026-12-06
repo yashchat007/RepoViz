@@ -4,14 +4,14 @@ import type { ClassGraph, FileGraph, FileGraphNode } from "@shared/types";
 
 import { clusterDisplayLabel, flowClusterKey, isToolingPath } from "./file-visibility";
 
-export const FILE_NODE_WIDTH = 188;
-export const FILE_NODE_HEIGHT = 68;
-export const CLASS_NODE_WIDTH = 200;
-export const CLASS_NODE_HEIGHT = 64;
+export const FILE_NODE_WIDTH = 248;
+export const FILE_NODE_HEIGHT = 92;
+export const CLASS_NODE_WIDTH = 248;
+export const CLASS_NODE_HEIGHT = 92;
 
 const elk = new ELK();
 
-const NODE_GAP = 18;
+const NODE_GAP = 26;
 const CLUSTER_PAD = 20;
 const LABEL_TOP = 18;
 

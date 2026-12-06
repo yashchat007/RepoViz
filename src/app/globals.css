@@ -3,38 +3,38 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #0b0c09;
-  --bg-deep: #070806;
-  --bg-surface: #11130e;
-  --bg-surface-2: #14160f;
-  --bg-surface-3: #171912;
+  --bg-canvas: #11130e;
+  --bg-deep: #0f110c;
+  --bg-surface: #14160f;
+  --bg-surface-2: #171912;
+  --bg-surface-3: #1a1d14;
 
-  --bg-panel: rgba(17, 19, 14, 0.72);
-  --border-panel: rgba(255, 255, 255, 0.07);
+  --bg-panel: rgba(20, 22, 15, 0.78);
+  --border-panel: rgba(255, 255, 255, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.06);
 
   --accent: #c0f046;
   --accent-dim: #bff14a;
-  --accent-bright: #c1f44d;
+  --accent-bright: #d4ff52;
   --accent-on: #0b0c09;
-  --accent-glow: rgba(192, 240, 70, 0.35);
+  --accent-glow: rgba(192, 240, 70, 0.42);
 
-  --file-fill: #16180f;
-  --file-border: rgba(255, 255, 255, 0.1);
+  --file-fill: #181a13;
+  --file-border: rgba(255, 255, 255, 0.12);
   --file-pill-bg: rgba(192, 240, 70, 0.12);
   --file-pill-text: #c0f046;
-  --edge: rgba(192, 240, 70, 0.45);
-  --edge-bright: rgba(192, 240, 70, 0.92);
+  --edge: rgba(192, 240, 70, 0.52);
+  --edge-bright: rgba(212, 255, 82, 0.98);
 
-  --class-fill: #14160f;
-  --class-border: rgba(255, 255, 255, 0.09);
+  --class-fill: #161810;
+  --class-border: rgba(255, 255, 255, 0.11);
   --class-text: #f2f3ee;
 
   --text-primary: #f2f3ee;
-  --text-secondary: #b8bdb3;
-  --text-muted: #8a8f84;
+  --text-secondary: #c4c9bc;
+  --text-muted: #949b8e;
 
-  --grid-dot: rgba(255, 255, 255, 0.035);
+  --grid-dot: rgba(192, 240, 70, 0.04);
 
   --background: var(--bg-canvas);
   --foreground: var(--text-primary);
@@ -46,7 +46,20 @@ body {
   color: var(--text-primary);
   background: var(--bg-canvas);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 15px;
   letter-spacing: -0.02em;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 120% 80% at 20% 85%, rgba(76, 120, 48, 0.22), transparent 55%),
+    radial-gradient(ellipse 90% 60% at 85% 15%, rgba(60, 100, 70, 0.12), transparent 50%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, #14160f 0%, #11130e 45%, #0f110c 100%);
 }
 
 .font-mono {
@@ -62,17 +75,18 @@ body {
 @layer components {
   .repoviz-repo-field input {
     letter-spacing: 0;
+    font-size: 14px;
   }
 
   .repoviz-canvas {
     position: relative;
-    background-color: var(--bg-deep);
+    background-color: transparent;
     background-image: radial-gradient(
       circle,
       var(--grid-dot) 1px,
       transparent 1px
     );
-    background-size: 22px 22px;
+    background-size: 24px 24px;
   }
 
   .repoviz-canvas::before {
@@ -82,9 +96,9 @@ body {
     pointer-events: none;
     z-index: 1;
     background: radial-gradient(
-      ellipse 70% 60% at 50% 50%,
-      rgba(7, 8, 6, 0.55) 0%,
-      rgba(7, 8, 6, 0.2) 50%,
+      ellipse 68% 58% at 52% 48%,
+      rgba(15, 17, 12, 0.48) 0%,
+      rgba(15, 17, 12, 0.18) 50%,
       transparent 100%
     );
   }
@@ -96,9 +110,9 @@ body {
     pointer-events: none;
     z-index: 0;
     background: radial-gradient(
-      ellipse 85% 75% at 50% 45%,
-      rgba(7, 8, 6, 0.65) 0%,
-      rgba(7, 8, 6, 0.25) 55%,
+      ellipse 70% 62% at 50% 46%,
+      rgba(15, 17, 12, 0.52) 0%,
+      rgba(15, 17, 12, 0.15) 58%,
       transparent 100%
     );
   }
@@ -123,6 +137,7 @@ body {
     background: var(--accent);
     color: var(--accent-on);
     font-weight: 600;
+    font-size: 14px;
     border-radius: 9999px;
     transition: filter 0.15s ease, box-shadow 0.15s ease;
   }
@@ -138,14 +153,13 @@ body {
     box-shadow: none;
   }
 
-  /* @deprecated alias */
   .repoviz-peach-button {
     @apply repoviz-lime-button;
   }
 
   .repoviz-section-label {
     font-family: var(--font-geist-mono), ui-monospace, monospace;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 500;
     letter-spacing: 0.04em;
     text-transform: lowercase;
@@ -154,63 +168,51 @@ body {
 
   .repoviz-mono-chip {
     font-family: var(--font-geist-mono), ui-monospace, monospace;
-    font-size: 10px;
+    font-size: 12px;
     text-transform: lowercase;
     letter-spacing: 0.02em;
     color: var(--text-muted);
     border: 1px solid var(--border-panel);
     border-radius: 9999px;
-    padding: 2px 8px;
-    background: rgba(17, 19, 14, 0.6);
+    padding: 3px 10px;
+    background: rgba(17, 19, 14, 0.72);
   }
 
   .repoviz-status-dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 9999px;
     background: var(--accent);
-    box-shadow: 0 0 8px var(--accent-glow);
+    box-shadow: 0 0 10px var(--accent-glow);
     flex-shrink: 0;
   }
 }
 
-.repoviz-ambient {
-  opacity: 0.78;
+.repoviz-ambient-swirl {
+  opacity: 0.92;
+  mix-blend-mode: screen;
 }
 
-.repoviz-ambient--intense {
+.repoviz-ambient-swirl--vivid {
   opacity: 1;
 }
 
-.repoviz-ambient-track-a {
-  animation: repoviz-ribbon-drift-a 28s ease-in-out infinite alternate;
+.repoviz-edge-wire--bright {
+  animation: repoviz-edge-pulse 2.2s ease-in-out infinite;
 }
 
-.repoviz-ambient-track-b {
-  animation: repoviz-ribbon-drift-b 34s ease-in-out infinite alternate;
-}
-
-@keyframes repoviz-ribbon-drift-a {
-  from {
-    transform: translate3d(-2%, 0, 0);
+@keyframes repoviz-edge-pulse {
+  0%,
+  100% {
+    opacity: 1;
   }
-  to {
-    transform: translate3d(3%, -2%, 0);
-  }
-}
-
-@keyframes repoviz-ribbon-drift-b {
-  from {
-    transform: translate3d(2%, 1%, 0);
-  }
-  to {
-    transform: translate3d(-3%, -1%, 0);
+  50% {
+    opacity: 0.82;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .repoviz-ambient-track-a,
-  .repoviz-ambient-track-b {
+  .repoviz-edge-wire--bright {
     animation: none;
   }
 }

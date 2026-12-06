@@ -1,12 +1,12 @@
 import { SignIn } from "@clerk/nextjs";
 
-import { AmbientRibbons } from "@/components/ui/ambient-ribbons";
+import { AmbientSwirl } from "@/components/ui/ambient-swirl";
 import { Logo } from "@/components/ui/logo";
 
 export default function SignInPage() {
   return (
     <div className="repoviz-canvas min-h-screen flex flex-col relative">
-      <AmbientRibbons intense />
+      <AmbientSwirl vivid />
       <div className="relative z-[2] flex flex-col min-h-screen">
         <header className="px-6 h-14 flex items-center">
           <Logo />

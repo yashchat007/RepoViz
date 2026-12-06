@@ -39,7 +39,7 @@ export function InspectorPanel({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="repoviz-status-dot" aria-hidden />
-            <h2 className="font-medium text-[15px] text-[var(--text-primary)]">{filename}</h2>
+            <h2 className="font-medium text-[16px] text-[var(--text-primary)]">{filename}</h2>
             {loading && <span className="repoviz-mono-chip text-[9px]">running</span>}
             {category && (
               <span className="font-mono text-[9px] lowercase text-[var(--accent)] px-1.5">
@@ -60,7 +60,7 @@ export function InspectorPanel({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 text-[13px]">
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 text-[14px]">
         {loading ? (
           <p className="font-mono text-[11px] lowercase text-[var(--text-muted)]">loading…</p>
         ) : (
