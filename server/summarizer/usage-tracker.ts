@@ -34,7 +34,7 @@ export class UsageTracker {
     this.completionTokens += usage?.completion_tokens ?? 0;
   }
 
-  recordGroq429(): void {
+  recordGroq429(_detail?: { model: string; waitMs: number }): void {
     this.groq429Count += 1;
   }
 

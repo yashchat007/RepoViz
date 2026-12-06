@@ -49,6 +49,10 @@ import { isToolingRepoPath } from "@shared/repo-paths";
 import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
 import { buildStaticToolingAnalysis } from "./tooling-summary";
 import { buildRepoOverview } from "./repo-overview";
+import {
+  alignBatchResultsToFiles,
+  fillMissingIndexedFiles,
+} from "./file-coverage";
 
 export type AnalyzeYield =
   | AnalyzeProgressEvent
@@ -112,7 +116,7 @@ export async function* analyzeRepository(
   const groqCtx = await createGroqSummarizerContext();
   if (groqCtx) {
     groqCtx.onUsage = (model, u) => usage.recordLlmCall("groq", model, u);
-    groqCtx.on429 = () => usage.recordGroq429();
+    groqCtx.on429 = (detail) => usage.recordGroq429(detail);
   }
   const geminiConfig = getSummarizerConfig();
   const summarizerCtx = createSummarizerRunContext(groqCtx, geminiConfig);
@@ -415,6 +419,33 @@ export async function* analyzeRepository(
     }
   }
 
+  const coverageGapReason: MockSummaryReason = summarizerCtx.aiLimitNotice
+    ? "ai_limit"
+    : summarizerLive
+      ? "summarizer_error"
+      : "no_api_key";
+  const coverageFilled = fillMissingIndexedFiles(
+    files,
+    analyses,
+    allPaths,
+    coverageGapReason,
+  );
+  for (const analysis of coverageFilled) {
+    const blob = filesByPath.get(analysis.path);
+    if (blob) {
+      queueFileReady(analysis.path, analysis);
+    }
+  }
+  while (streamEvents.length > 0) {
+    yield streamEvents.shift()!;
+  }
+  if (coverageFilled.length > 0) {
+    console.warn("[repoviz] Filled missing indexed files after summarize", {
+      count: coverageFilled.length,
+      paths: coverageFilled.map((a) => a.path),
+    });
+  }
+
   yield progress("graph_build", "Building file and class graphs…", 88);
 
   const { fileGraph, classGraphs, inspectors } = buildGraphFromAnalyses(
@@ -560,19 +591,44 @@ async function summarizeOneBatch({
         ),
       };
 
-      const results = await summarizeBatchWithProvider(request, summarizerCtx, {
+      const rawResults = await summarizeBatchWithProvider(request, summarizerCtx, {
         batchIndex,
       });
+      const results = alignBatchResultsToFiles(batch, rawResults);
       for (const r of results) {
         let analysisSource = r.analysis;
         if (!analysisSource) {
           const blob = batch.find((b) => b.path === r.path);
           const retry = await summarizeBatchWithProvider(
-            { files: [{ path: r.path, content: blob?.content ?? "", contentSha: r.contentSha }] },
+            {
+              files: [
+                {
+                  path: r.path,
+                  content: blob?.content ?? "",
+                  contentSha: r.contentSha,
+                },
+              ],
+            },
             summarizerCtx,
-            { batchIndex: batchIndex + 1000 },
+            { batchIndex: batchIndex + 10_000 + results.indexOf(r) },
           );
           analysisSource = retry[0]?.analysis;
+          if (!analysisSource && summarizerCtx.gemini) {
+            const gemOnly = await summarizeBatchWithProvider(
+              {
+                files: [
+                  {
+                    path: r.path,
+                    content: blob?.content ?? "",
+                    contentSha: r.contentSha,
+                  },
+                ],
+              },
+              { ...summarizerCtx, groq: null },
+              { batchIndex: batchIndex + 20_000 },
+            );
+            analysisSource = gemOnly[0]?.analysis;
+          }
         }
         const analysis = normalizeFileAnalysis(
           analysisSource ??

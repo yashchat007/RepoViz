@@ -23,6 +23,16 @@ import type { BatchSummaryRequest, BatchSummaryResult } from "./types";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
+export class GroqRateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly model: string,
+  ) {
+    super(message);
+    this.name = "GroqRateLimitError";
+  }
+}
+
 export type GroqUsageHook = (
   model: string,
   usage?: { prompt_tokens?: number; completion_tokens?: number },
@@ -33,7 +43,7 @@ export type GroqSummarizerContext = {
   apiKey: string;
   groqDailyLimitHit?: boolean;
   onUsage?: GroqUsageHook;
-  on429?: () => void;
+  on429?: (detail: { model: string; waitMs: number }) => void;
   onModelNotFound?: (model: string) => void;
 };
 
@@ -101,7 +111,11 @@ async function groqChatText(
   prompt: string,
   model: string,
   maxOutputTokens: number,
-  options?: { jsonValidateRetryModel?: string | null },
+  options?: {
+    jsonValidateRetryModel?: string | null;
+    retriedAfter429?: boolean;
+    tokenEstimate?: number;
+  },
 ): Promise<GroqChatTextResult> {
   const response = await fetchWithLlmTimeout(GROQ_URL, {
     method: "POST",
@@ -134,33 +148,63 @@ async function groqChatText(
     throw new Error(`Groq model not found: ${model}`);
   }
 
-  if (
-    isGroqJsonValidateFailed(errMsg) &&
-    options?.jsonValidateRetryModel &&
-    options.jsonValidateRetryModel !== model
-  ) {
-    return groqChatText(ctx, prompt, options.jsonValidateRetryModel, maxOutputTokens, {
-      jsonValidateRetryModel: null,
-    });
-  }
-
   if (response.status === 429) {
-    ctx.on429?.();
+    const waitMs = Math.min(
+      (limits.retryAfterSeconds ?? 2) * 1000,
+      60_000,
+    );
+    console.warn(
+      JSON.stringify({
+        repoviz_groq_429: { model, waitMs, status: response.status },
+      }),
+    );
+    ctx.on429?.({ model, waitMs });
+    ctx.fleet.markRateLimited(model, limits);
     const daily = isGroqDailyLimitExhausted(response.status, errMsg, limits);
     if (daily) {
       ctx.fleet.markExhausted(model);
       if (ctx.fleet.allExhausted) ctx.groqDailyLimitHit = true;
     }
-    const waitMs = (limits.retryAfterSeconds ?? 1) * 1000;
-    await new Promise((r) => setTimeout(r, Math.min(waitMs, 3_000)));
-    throw new Error(errMsg);
+    await new Promise((r) => setTimeout(r, waitMs));
+
+    if (!options?.retriedAfter429) {
+      const alt =
+        ctx.fleet.alternateModel(model) ??
+        ctx.fleet.modelForBatch(0) ??
+        model;
+      const estimate = options?.tokenEstimate ?? maxOutputTokens + 1200;
+      await ctx.fleet.acquireAny(estimate, 0);
+      return groqChatText(ctx, prompt, alt, maxOutputTokens, {
+        jsonValidateRetryModel: null,
+        retriedAfter429: true,
+        tokenEstimate: estimate,
+      });
+    }
+    throw new GroqRateLimitError(errMsg, model);
+  }
+
+  if (
+    isGroqJsonValidateFailed(errMsg) &&
+    options?.jsonValidateRetryModel &&
+    options.jsonValidateRetryModel !== model
+  ) {
+    const alt = options.jsonValidateRetryModel;
+    const estimate = options?.tokenEstimate ?? maxOutputTokens + 1200;
+    await ctx.fleet.acquireAny(estimate, 1);
+    return groqChatText(ctx, prompt, alt, maxOutputTokens, {
+      jsonValidateRetryModel: null,
+      tokenEstimate: estimate,
+    });
   }
 
   if (isGroqJsonValidateFailed(errMsg)) {
     const alt = ctx.fleet.alternateModel(model);
     if (alt) {
+      const estimate = options?.tokenEstimate ?? maxOutputTokens + 1200;
+      await ctx.fleet.acquireAny(estimate, 1);
       return groqChatText(ctx, prompt, alt, maxOutputTokens, {
         jsonValidateRetryModel: null,
+        tokenEstimate: estimate,
       });
     }
   }
@@ -205,13 +249,10 @@ async function groqBatchOnce(
   const altForValidate = ctx.fleet.alternateModel(model);
 
   const prompt = buildBatchAnalysisPrompt(request);
-  const { text, finishReason } = await groqChatText(
-    ctx,
-    prompt,
-    model,
-    maxOutputTokens,
-    { jsonValidateRetryModel: altForValidate },
-  );
+  const { text, finishReason } = await groqChatText(ctx, prompt, model, maxOutputTokens, {
+    jsonValidateRetryModel: altForValidate,
+    tokenEstimate,
+  });
 
   if (finishReason === "length" && request.files.length > 1) {
     const [left, right] = splitBatchInHalf(request.files);
@@ -289,6 +330,21 @@ function chunkForParallelRetry<T>(items: T[]): T[][] {
   return out;
 }
 
+function emptyResultsForRequest(
+  request: BatchSummaryRequest,
+): BatchSummaryResult[] {
+  return request.files.map((f) => ({
+    path: f.path,
+    contentSha: f.contentSha,
+    summary: "",
+    analysis: undefined,
+  }));
+}
+
+function isSplittableBatchError(error: unknown): boolean {
+  return !(error instanceof GroqRateLimitError);
+}
+
 export async function summarizeBatchWithGroq(
   request: BatchSummaryRequest,
   ctx: GroqSummarizerContext,
@@ -298,19 +354,26 @@ export async function summarizeBatchWithGroq(
 
   if (ctx.fleet.allExhausted) {
     ctx.groqDailyLimitHit = true;
-    throw new Error("All Groq models exhausted for this run");
+    return emptyResultsForRequest(request);
   }
 
   try {
     return await groqBatchOnce(request, ctx, options);
   } catch (e) {
-    if (request.files.length > 1 && !ctx.fleet.allExhausted) {
+    if (
+      request.files.length > 1 &&
+      !ctx.fleet.allExhausted &&
+      isSplittableBatchError(e)
+    ) {
       const [left, right] = splitBatchInHalf(request.files);
       const [a, b] = await Promise.all([
-        summarizeBatchWithGroq({ files: left }, ctx, options).catch(() => []),
-        summarizeBatchWithGroq({ files: right }, ctx, options).catch(() => []),
+        summarizeBatchWithGroq({ files: left }, ctx, options),
+        summarizeBatchWithGroq({ files: right }, ctx, options),
       ]);
-      if (a.length + b.length > 0) return [...a, ...b];
+      return [...a, ...b];
+    }
+    if (e instanceof GroqRateLimitError) {
+      return emptyResultsForRequest(request);
     }
     throw e;
   }
@@ -326,6 +389,7 @@ export async function mergeChunkSummariesWithGroq(
   const maxOut = 400;
   const { text } = await groqChatText(ctx, prompt, model, maxOut, {
     jsonValidateRetryModel: ctx.fleet.alternateModel(model),
+    tokenEstimate: 900,
   });
   try {
     const o = JSON.parse(text) as { summary?: string };

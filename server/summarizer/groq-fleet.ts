@@ -56,6 +56,21 @@ export class GroqFleet {
     if (b) b.exhaustedDaily = true;
   }
 
+  /** After HTTP 429, hold this model until the rate-limit window resets. */
+  markRateLimited(model: string, limits: GroqRateLimitSnapshot): void {
+    const b = this.buckets.get(model);
+    if (!b) return;
+    b.remainingRequests = 0;
+    if (limits.resetTokensSeconds) {
+      b.resetTokensAt = Date.now() + limits.resetTokensSeconds * 1000;
+      b.remainingTokens = 0;
+    }
+    if (limits.retryAfterSeconds) {
+      const until = Date.now() + limits.retryAfterSeconds * 1000;
+      b.resetRequestsAt = Math.max(b.resetRequestsAt, until);
+    }
+  }
+
   applyHeaders(model: string, limits: GroqRateLimitSnapshot): void {
     const b = this.buckets.get(model);
     if (!b) return;

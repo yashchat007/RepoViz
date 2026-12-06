@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  lookupParsedFileForRequest,
   mergeBatchAnalysesWithRequest,
   normalizeFileAnalysis,
   parseBatchResponseFromText,
@@ -54,6 +55,31 @@ describe("parseBatchResponseFromText", () => {
     const parsed = parseBatchResponseFromText(text);
     assert.equal(parsed.files.length, 1);
     assert.equal(parsed.files[0]!.path, "x.ts");
+  });
+});
+
+describe("lookupParsedFileForRequest", () => {
+  it("matches case-insensitive and suffix paths from model output", () => {
+    const parsed = [
+      normalizeFileAnalysis(
+        {
+          path: "components/ui/Button.tsx",
+          summary: "Button component",
+          bullets: ["a", "b"],
+          category: "UI",
+          connections: [],
+          classes: [],
+        },
+        "components/ui/Button.tsx",
+      ),
+    ];
+    const consumed = new Set<string>();
+    const hit = lookupParsedFileForRequest(
+      "src/components/ui/Button.tsx",
+      parsed,
+      consumed,
+    );
+    assert.equal(hit?.summary, "Button component");
   });
 });
 

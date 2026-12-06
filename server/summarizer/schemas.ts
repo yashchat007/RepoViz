@@ -65,15 +65,62 @@ export function parseGeminiBatchResponse(raw: unknown): GeminiBatchResponse {
   };
 }
 
+function normalizeRepoPath(path: string): string {
+  return path.replace(/\\/g, "/").replace(/^\.\//, "");
+}
+
+/** Map model output paths onto the exact indexed repo paths. */
+export function lookupParsedFileForRequest(
+  requestPath: string,
+  parsed: GeminiFileAnalysis[],
+  consumed: Set<string>,
+): GeminiFileAnalysis | undefined {
+  const withSummary = parsed.filter(
+    (f) => f.summary.trim() && !consumed.has(f.path),
+  );
+
+  const exact = withSummary.find((f) => f.path === requestPath);
+  if (exact) return exact;
+
+  const reqLower = requestPath.toLowerCase();
+  const caseInsensitive = withSummary.find(
+    (f) => f.path.toLowerCase() === reqLower,
+  );
+  if (caseInsensitive) return caseInsensitive;
+
+  const reqNorm = normalizeRepoPath(requestPath);
+  const suffix = withSummary.find((f) => {
+    const p = normalizeRepoPath(f.path);
+    return reqNorm === p || reqNorm.endsWith(`/${p}`) || p.endsWith(`/${reqNorm}`);
+  });
+  if (suffix) return suffix;
+
+  const base = requestPath.split("/").pop();
+  if (base) {
+    const baseLower = base.toLowerCase();
+    const matches = withSummary.filter((f) => {
+      const b = f.path.split("/").pop() ?? "";
+      return b === base || b.toLowerCase() === baseLower;
+    });
+    if (matches.length === 1) return matches[0];
+  }
+
+  return undefined;
+}
+
 /** Accept partial model output; align to requested paths. */
 export function mergeBatchAnalysesWithRequest(
   requestPaths: string[],
   parsed: GeminiFileAnalysis[],
 ): GeminiFileAnalysis[] {
-  const byPath = new Map(parsed.map((f) => [f.path, f]));
+  const consumed = new Set<string>();
   return requestPaths.map((path) => {
-    const hit = byPath.get(path);
-    return hit ? normalizeFileAnalysis(hit, path) : normalizeFileAnalysis({}, path);
+    const hit = lookupParsedFileForRequest(path, parsed, consumed);
+    if (hit) {
+      consumed.add(hit.path);
+      return normalizeFileAnalysis({ ...hit, path }, path);
+    }
+    return normalizeFileAnalysis({}, path);
   });
 }
 
