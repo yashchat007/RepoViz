@@ -1,7 +1,10 @@
+import { DEFAULT_GROQ_MODELS } from "@server/summarizer/constants";
+
 export type ConfigKey =
   | "CLERK"
   | "GITHUB_OAUTH"
   | "UPSTASH_REDIS"
+  | "GROQ"
   | "GEMINI";
 
 export interface AppConfig {
@@ -13,6 +16,11 @@ export interface AppConfig {
   upstash: {
     url?: string;
     token?: string;
+    configured: boolean;
+  };
+  groq: {
+    apiKey?: string;
+    models: string[];
     configured: boolean;
   };
   gemini: {
@@ -32,6 +40,11 @@ export function getAppConfig(): AppConfig {
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
   const geminiKey = process.env.GEMINI_API_KEY;
+  const groqKey = process.env.GROQ_API_KEY;
+  const groqModelsRaw = process.env.GROQ_MODELS?.trim();
+  const groqModels = groqModelsRaw
+    ? groqModelsRaw.split(",").map((m) => m.trim()).filter(Boolean)
+    : [...DEFAULT_GROQ_MODELS];
 
   return {
     clerk: {
@@ -43,6 +56,11 @@ export function getAppConfig(): AppConfig {
       url: upstashUrl,
       token: upstashToken,
       configured: Boolean(upstashUrl && upstashToken),
+    },
+    groq: {
+      apiKey: groqKey,
+      models: groqModels,
+      configured: Boolean(groqKey),
     },
     gemini: {
       apiKey: geminiKey,
@@ -56,6 +74,16 @@ export function getAppConfig(): AppConfig {
   };
 }
 
+export function getGroqConfig():
+  | { apiKey: string; models: string[] }
+  | null {
+  const config = getAppConfig();
+  if (!config.groq.configured || !config.groq.apiKey) {
+    return null;
+  }
+  return { apiKey: config.groq.apiKey, models: config.groq.models };
+}
+
 export function missingKeyMessage(key: ConfigKey): string {
   switch (key) {
     case "CLERK":
@@ -64,8 +92,10 @@ export function missingKeyMessage(key: ConfigKey): string {
       return "Sign in with GitHub via Clerk, and enable the GitHub OAuth connection in the Clerk dashboard.";
     case "UPSTASH_REDIS":
       return "Add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to cache summaries (optional).";
+    case "GROQ":
+      return "Add GROQ_API_KEY (primary summarizer) or GEMINI_API_KEY (fallback) for live AI summaries.";
     case "GEMINI":
-      return "Add GEMINI_API_KEY from Google AI Studio to enable live AI summaries.";
+      return "Add GEMINI_API_KEY from Google AI Studio as fallback when Groq is unavailable.";
     default:
       return "Missing configuration.";
   }

@@ -9,10 +9,14 @@ interface AnalyzeProgressProps {
 }
 
 function parseBatchLabel(message: string): string | null {
-  const m = message.match(/(Gemini|Mock) batch (\d+)\/(\d+)/i);
-  if (!m) return null;
-  const kind = m[1]!.toLowerCase() === "gemini" ? "gemini" : "mock";
-  return `${kind} batch ${m[2]}/${m[3]}`;
+  const groq = message.match(/^(groq|gemini)\s*\/\s*([^,]+),\s*batch\s*(\d+)\/(\d+)/i);
+  if (groq) {
+    return `${groq[1]!.toLowerCase()} / ${groq[2]!.trim()} · ${groq[3]}/${groq[4]}`;
+  }
+  const legacy = message.match(/(Gemini|Mock) batch (\d+)\/(\d+)/i);
+  if (!legacy) return null;
+  const kind = legacy[1]!.toLowerCase() === "gemini" ? "gemini" : "mock";
+  return `${kind} batch ${legacy[2]}/${legacy[3]}`;
 }
 
 export function AnalyzeProgress({ progress }: AnalyzeProgressProps) {

@@ -6,44 +6,90 @@ import { fetchRepoSourceFiles } from "@server/github/ingest";
 import { GitHubRateLimitError } from "@server/github";
 import { resolveGitHubClientForRequest } from "@server/github/resolve-client";
 import { parseSourceFile } from "@server/parser";
+import { AnalyzeTimeBudget } from "@server/summarizer/analyze-time-budget";
 import {
-  chunkFilesForBatching,
   prepareFileForSummary,
+  type PreparedFileForSummary,
 } from "@server/summarizer/batch";
-import { getSummarizerConfig, mergeChunkSummaries, summarizeBatchWithGemini } from "@server/summarizer/gemini";
+import { GROQ_MAX_FILE_PAYLOAD_TOKENS, GROQ_PROMPT_OVERHEAD_TOKENS } from "@server/summarizer/constants";
+import { getSummarizerConfig } from "@server/summarizer/gemini";
+import { createGroqSummarizerContext } from "@server/summarizer/groq";
+import {
+  createSummarizerRunContext,
+  isLiveSummarizerAvailable,
+  mergeChunkSummariesWithProvider,
+  summarizeBatchWithProvider,
+  type SummarizerRunContext,
+} from "@server/summarizer/provider";
 import type { GeminiFileAnalysis } from "@server/summarizer/schemas";
+import {
+  estimateTokensForText,
+  packFilesIntoTokenBatches,
+  summarizeTokenBatchStats,
+} from "@server/summarizer/token-estimate";
 import type { SourceFileInput } from "@server/summarizer/types";
 import type {
   AnalyzeProgressEvent,
   RepoAnalysisResult,
+  SummaryProviderKind,
 } from "@shared/pipeline";
 
 import { buildGraphFromAnalyses } from "./build-graph";
-import { buildMockFileAnalysis } from "./mock-summary";
+import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
 
 export type AnalyzeYield = AnalyzeProgressEvent | RepoAnalysisResult;
 
-/** Parallel Gemini/mock summary batches (keep ≤5 to avoid rate spikes). */
+/** Parallel summary batches (keep ≤5 to avoid rate spikes). */
 const SUMMARY_BATCH_CONCURRENCY = 4;
+
+const AI_LIMIT_NOTICE =
+  "Free AI limit reached for today; some files show placeholders";
 
 function progress(
   stage: AnalyzeProgressEvent["stage"],
   message: string,
   percent: number,
+  extra?: Pick<
+    AnalyzeProgressEvent,
+    "summaryProvider" | "summaryModel" | "batchIndex" | "batchTotal"
+  >,
 ): AnalyzeProgressEvent {
-  return { type: "progress", stage, message, percent };
+  return { type: "progress", stage, message, percent, ...extra };
+}
+
+function formatSummarizeMessage(
+  ctx: SummarizerRunContext,
+  completed: number,
+  total: number,
+  batchNumber?: number,
+): string {
+  if (!isLiveSummarizerAvailable(ctx)) {
+    return `mock, batch ${completed}/${total}`;
+  }
+  const call = ctx.lastCall;
+  const provider = call?.provider ?? (ctx.groq ? "groq" : "gemini");
+  const model = call?.model ?? ctx.groq?.pool.currentModel ?? ctx.gemini?.model ?? "model";
+  const batchPart =
+    batchNumber !== undefined ? `batch ${completed}/${total}` : `batch ${completed}/${total} done`;
+  return `${provider} / ${model}, ${batchPart}`;
 }
 
 export async function* analyzeRepository(
   repoUrl: string,
 ): AsyncGenerator<AnalyzeYield> {
+  const timeBudget = new AnalyzeTimeBudget();
   const appConfig = getAppConfig();
   const warnings: string[] = [];
 
   yield progress("config_check", "Checking configuration…", 2);
 
-  if (!appConfig.gemini.configured) {
-    warnings.push(missingKeyMessage("GEMINI"));
+  const groqCtx = createGroqSummarizerContext();
+  const geminiConfig = getSummarizerConfig();
+  const summarizerCtx = createSummarizerRunContext(groqCtx, geminiConfig);
+  const summarizerLive = isLiveSummarizerAvailable(summarizerCtx);
+
+  if (!summarizerLive) {
+    warnings.push(missingKeyMessage("GROQ"));
   }
   if (!appConfig.upstash.configured) {
     warnings.push(missingKeyMessage("UPSTASH_REDIS"));
@@ -63,11 +109,14 @@ export async function* analyzeRepository(
     rateLimit = result.rateLimit;
   } catch (e) {
     if (e instanceof GitHubRateLimitError) {
-      throw Object.assign(new Error(
-        mode === "anonymous"
-          ? "GitHub rate limit hit (60/hour without sign-in). Sign in with GitHub via Clerk for 5,000/hour."
-          : "GitHub rate limit exceeded for your token.",
-      ), { code: "GITHUB_RATE_LIMIT", rateLimit: e.rateLimit });
+      throw Object.assign(
+        new Error(
+          mode === "anonymous"
+            ? "GitHub rate limit hit (60/hour without sign-in). Sign in with GitHub via Clerk for 5,000/hour."
+            : "GitHub rate limit exceeded for your token.",
+        ),
+        { code: "GITHUB_RATE_LIMIT", rateLimit: e.rateLimit },
+      );
     }
     throw e;
   }
@@ -78,13 +127,13 @@ export async function* analyzeRepository(
     28,
   );
 
-  const geminiLive = Boolean(getSummarizerConfig());
   const analyses = new Map<string, GeminiFileAnalysis>();
   const allPaths = files.map((f) => f.path);
 
   yield progress("cache_lookup", "Looking up cached summaries…", 34);
 
   const toSummarize: SourceFileInput[] = [];
+  const preparedByPath = new Map<string, PreparedFileForSummary>();
 
   for (const file of files) {
     const cached = await getCachedAnalysis(file.sha);
@@ -103,32 +152,69 @@ export async function* analyzeRepository(
         content: file.content,
         contentSha: file.sha,
       });
+      preparedByPath.set(file.path, prepareFileForSummary({
+        path: file.path,
+        content: file.content,
+        contentSha: file.sha,
+      }));
     }
   }
 
-  const batches = chunkFilesForBatching(
+  const estimatePayloadTokens = (file: SourceFileInput) => {
+    const prepared =
+      preparedByPath.get(file.path) ?? prepareFileForSummary(file);
+    return estimateTokensForText(prepared.condensed.condensed);
+  };
+
+  const batches = packFilesIntoTokenBatches(
     toSummarize,
-    appConfig.limits.summarizerBatchSize,
+    estimatePayloadTokens,
+    GROQ_MAX_FILE_PAYLOAD_TOKENS,
+  );
+
+  const batchStats = summarizeTokenBatchStats(
+    batches,
+    estimatePayloadTokens,
+    GROQ_PROMPT_OVERHEAD_TOKENS,
   );
 
   const batchTotal = batches.length;
+  let summaryProvider: SummaryProviderKind | "mock" = summarizerLive
+    ? groqCtx
+      ? "groq"
+      : "gemini"
+    : "mock";
+
   if (batchTotal > 0) {
-    yield progress(
-      "summarize",
-      geminiLive
-        ? `Gemini: ${batchTotal} batches (up to ${SUMMARY_BATCH_CONCURRENCY} at a time)…`
-        : `Generating mock summaries: ${batchTotal} batches…`,
-      36,
-    );
+    const intro = summarizerLive
+      ? `${summaryProvider}: ${batchTotal} token-budgeted batches (up to ${SUMMARY_BATCH_CONCURRENCY} at a time)…`
+      : `Generating mock summaries: ${batchTotal} batches…`;
+    yield progress("summarize", intro, 36, { batchTotal });
 
     let launchIndex = 0;
     let completedCount = 0;
     const active: Promise<{ batchIndex: number }>[] = [];
+    const skippedForBudget = new Set<number>();
 
     const removeFromActive = (p: Promise<{ batchIndex: number }>) => {
       const idx = active.indexOf(p);
-      if (idx >= 0) {
-        active.splice(idx, 1);
+      if (idx >= 0) active.splice(idx, 1);
+    };
+
+    const applyTimeBudgetSkips = () => {
+      if (!timeBudget.isNearExhausted()) return;
+      while (launchIndex < batchTotal) {
+        if (!skippedForBudget.has(launchIndex)) {
+          skippedForBudget.add(launchIndex);
+          applyPlaceholdersForBatch(
+            batches[launchIndex]!,
+            preparedByPath,
+            allPaths,
+            analyses,
+            "time_budget",
+          );
+        }
+        launchIndex += 1;
       }
     };
 
@@ -137,9 +223,11 @@ export async function* analyzeRepository(
       const task = summarizeOneBatch({
         batch,
         batchIndex,
-        geminiLive,
+        summarizerLive,
+        summarizerCtx,
         allPaths,
         analyses,
+        preparedByPath,
         warnings,
       }).then(() => ({ batchIndex }));
       active.push(task);
@@ -148,25 +236,55 @@ export async function* analyzeRepository(
     };
 
     while (launchIndex < batchTotal || active.length > 0) {
-      while (active.length < SUMMARY_BATCH_CONCURRENCY && launchIndex < batchTotal) {
-        launch(launchIndex);
+      applyTimeBudgetSkips();
+
+      while (
+        active.length < SUMMARY_BATCH_CONCURRENCY &&
+        launchIndex < batchTotal &&
+        timeBudget.shouldScheduleMoreBatches()
+      ) {
+        if (!skippedForBudget.has(launchIndex)) {
+          launch(launchIndex);
+        }
         launchIndex += 1;
       }
 
       if (active.length === 0) {
+        applyTimeBudgetSkips();
         break;
       }
 
       const { batchIndex: finishedIndex } = await Promise.race(active);
       completedCount += 1;
+      if (summarizerCtx.lastCall) {
+        summaryProvider = summarizerCtx.lastCall.provider;
+      }
       const batchPct = 35 + Math.floor((completedCount / batchTotal) * 48);
       yield progress(
         "summarize",
-        geminiLive
-          ? `Gemini batch ${completedCount}/${batchTotal} done (#${finishedIndex + 1})`
-          : `Mock batch ${completedCount}/${batchTotal} done (#${finishedIndex + 1})`,
+        formatSummarizeMessage(summarizerCtx, completedCount, batchTotal),
         batchPct,
+        {
+          summaryProvider:
+            summaryProvider === "mock" ? undefined : summaryProvider,
+          summaryModel: summarizerCtx.lastCall?.model,
+          batchIndex: completedCount,
+          batchTotal,
+        },
       );
+      void finishedIndex;
+    }
+
+    if (skippedForBudget.size > 0) {
+      warnings.push(
+        "Analysis time budget reached; remaining files use placeholders.",
+      );
+    }
+  }
+
+  if (summarizerCtx.aiLimitNotice) {
+    if (!warnings.includes(AI_LIMIT_NOTICE)) {
+      warnings.push(AI_LIMIT_NOTICE);
     }
   }
 
@@ -175,7 +293,7 @@ export async function* analyzeRepository(
   const { fileGraph, classGraphs, inspectors } = buildGraphFromAnalyses(
     files,
     analyses,
-    { isMock: !geminiLive },
+    { isMock: !summarizerLive },
   );
 
   const result: RepoAnalysisResult = {
@@ -189,12 +307,19 @@ export async function* analyzeRepository(
       owner: ref.owner,
       repo: ref.repo,
       githubAuth: mode === "oauth" ? "oauth" : "anonymous",
-      geminiMode: geminiLive ? "live" : "mock",
+      geminiMode: summarizerLive ? "live" : "mock",
+      summaryProvider,
       cacheEnabled: appConfig.upstash.configured,
       warnings,
       rateLimit: rateLimit
         ? { remaining: rateLimit.remaining, limit: rateLimit.limit }
         : undefined,
+      tokenEstimates: {
+        batches: batchStats.batchCount,
+        avgTokensPerFile: batchStats.avgTokensPerFile,
+        totalEstimatedInputTokens: batchStats.totalEstimatedInputTokens,
+        maxBatchTokens: batchStats.maxBatchTokens,
+      },
     },
   };
 
@@ -202,24 +327,51 @@ export async function* analyzeRepository(
   yield result;
 }
 
+function applyPlaceholdersForBatch(
+  batch: SourceFileInput[],
+  preparedByPath: Map<string, PreparedFileForSummary>,
+  allPaths: string[],
+  analyses: Map<string, GeminiFileAnalysis>,
+  reason: MockSummaryReason,
+) {
+  for (const input of batch) {
+    const p = preparedByPath.get(input.path);
+    const content = p?.input.content ?? input.content;
+    const mock = buildMockFileAnalysis(
+      input.path,
+      content,
+      input.contentSha,
+      allPaths,
+      reason,
+    );
+    analyses.set(input.path, mock);
+  }
+}
+
 async function summarizeOneBatch({
   batch,
   batchIndex,
-  geminiLive,
+  summarizerLive,
+  summarizerCtx,
   allPaths,
   analyses,
+  preparedByPath,
   warnings,
 }: {
   batch: SourceFileInput[];
   batchIndex: number;
-  geminiLive: boolean;
+  summarizerLive: boolean;
+  summarizerCtx: SummarizerRunContext;
   allPaths: string[];
   analyses: Map<string, GeminiFileAnalysis>;
+  preparedByPath: Map<string, PreparedFileForSummary>;
   warnings: string[];
 }): Promise<void> {
-  const prepared = batch.map(prepareFileForSummary);
+  const prepared = batch.map(
+    (f) => preparedByPath.get(f.path) ?? prepareFileForSummary(f),
+  );
 
-  if (geminiLive) {
+  if (summarizerLive) {
     try {
       const request = {
         files: await Promise.all(
@@ -227,17 +379,19 @@ async function summarizeOneBatch({
             if (p.chunks.length > 1) {
               const chunkSummaries: string[] = [];
               for (const chunk of p.chunks) {
-                const one = await summarizeBatchWithGemini({
-                  files: [
-                    {
-                      ...p.input,
-                      content: chunk,
-                    },
-                  ],
-                });
+                const one = await summarizeBatchWithProvider(
+                  {
+                    files: [{ ...p.input, content: chunk }],
+                  },
+                  summarizerCtx,
+                );
                 chunkSummaries.push(one[0]?.summary ?? "");
               }
-              const merged = await mergeChunkSummaries(p.input.path, chunkSummaries);
+              const merged = await mergeChunkSummariesWithProvider(
+                p.input.path,
+                chunkSummaries,
+                summarizerCtx,
+              );
               return {
                 ...p.input,
                 content: `${merged}\n\n${p.condensed.condensed}`,
@@ -251,27 +405,45 @@ async function summarizeOneBatch({
         ),
       };
 
-      const results = await summarizeBatchWithGemini(request);
+      const results = await summarizeBatchWithProvider(request, summarizerCtx);
       for (const r of results) {
         const analysis =
           r.analysis ??
-          buildMockFileAnalysis(r.path, "", r.contentSha, allPaths, "gemini_error");
-        await enrichWithParser(analysis, batch.find((b) => b.path === r.path)?.content ?? "");
+          buildMockFileAnalysis(
+            r.path,
+            "",
+            r.contentSha,
+            allPaths,
+            "summarizer_error",
+          );
+        await enrichWithParser(
+          analysis,
+          batch.find((b) => b.path === r.path)?.content ?? "",
+        );
         analyses.set(r.path, analysis);
         await persistCache(r.path, r.contentSha, analysis);
       }
     } catch (e) {
-      console.error("[repoviz] Gemini batch failed", { batchIndex, error: e });
-      warnings.push(
-        `Gemini failed for a batch: ${e instanceof Error ? e.message : "unknown"}. Using mock summaries for that batch.`,
-      );
+      console.error("[repoviz] Summary batch failed", { batchIndex, error: e });
+      if (summarizerCtx.aiLimitNotice) {
+        if (!warnings.includes(AI_LIMIT_NOTICE)) {
+          warnings.push(AI_LIMIT_NOTICE);
+        }
+      } else {
+        warnings.push(
+          `AI summarizer failed for a batch; placeholders used for that batch.`,
+        );
+      }
       for (const p of prepared) {
+        const reason: MockSummaryReason = summarizerCtx.aiLimitNotice
+          ? "ai_limit"
+          : "summarizer_error";
         const mock = buildMockFileAnalysis(
           p.input.path,
           p.input.content,
           p.input.contentSha,
           allPaths,
-          "gemini_error",
+          reason,
         );
         await enrichWithParser(mock, p.input.content);
         analyses.set(p.input.path, mock);

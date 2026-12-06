@@ -4,12 +4,27 @@ const ANONYMOUS_GITHUB_PATTERNS = [
   /^github oauth token unavailable/i,
 ];
 
+const AI_LIMIT_PATTERNS = [
+  /free ai limit reached/i,
+  /free-tier ai limit/i,
+  /daily limit reached/i,
+  /groq free tier/i,
+];
+
+const TIME_BUDGET_PATTERN = /analysis time budget reached/i;
+
+const RAW_AI_BATCH_FAILURE = /^ai summarizer failed for a batch/i;
+
 function normalizeNotice(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
 function isAnonymousGithubNotice(text: string): boolean {
   return ANONYMOUS_GITHUB_PATTERNS.some((re) => re.test(text));
+}
+
+function isAiLimitNotice(text: string): boolean {
+  return AI_LIMIT_PATTERNS.some((re) => re.test(text));
 }
 
 export function collectWorkspaceNotices(options: {
@@ -29,6 +44,8 @@ export function collectWorkspaceNotices(options: {
   };
 
   let sawAnonymousGithub = githubAuth === "anonymous";
+  let sawAiLimit = false;
+  let sawTimeBudget = false;
 
   for (const w of warnings) {
     if (isAnonymousGithubNotice(w)) {
@@ -40,7 +57,31 @@ export function collectWorkspaceNotices(options: {
       }
       continue;
     }
+
+    if (isAiLimitNotice(w)) {
+      sawAiLimit = true;
+      continue;
+    }
+
+    if (TIME_BUDGET_PATTERN.test(w)) {
+      sawTimeBudget = true;
+      continue;
+    }
+
+    if (RAW_AI_BATCH_FAILURE.test(w)) {
+      push("Some files could not be summarized; placeholders are shown.");
+      continue;
+    }
+
     push(w);
+  }
+
+  if (sawAiLimit) {
+    push("Free AI limit reached for today; some files show placeholders");
+  }
+
+  if (sawTimeBudget) {
+    push("Analysis time budget reached; some files show placeholders");
   }
 
   if (githubAuth === "anonymous" && !sawAnonymousGithub) {
@@ -49,7 +90,7 @@ export function collectWorkspaceNotices(options: {
 
   if (geminiMode === "mock") {
     push(
-      "Summaries are mock — add GEMINI_API_KEY for live beginner-friendly text.",
+      "Summaries are mock — add GROQ_API_KEY (primary) or GEMINI_API_KEY (fallback).",
     );
   }
 

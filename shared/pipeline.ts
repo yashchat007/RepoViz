@@ -9,11 +9,17 @@ export type AnalyzeStage =
   | "graph_build"
   | "done";
 
+export type SummaryProviderKind = "groq" | "gemini";
+
 export interface AnalyzeProgressEvent {
   type: "progress";
   stage: AnalyzeStage;
   message: string;
   percent: number;
+  summaryProvider?: SummaryProviderKind;
+  summaryModel?: string;
+  batchIndex?: number;
+  batchTotal?: number;
 }
 
 export interface FileInspectorData {
@@ -35,11 +41,18 @@ export interface RepoAnalysisMeta {
   repo: string;
   githubAuth: "oauth" | "anonymous";
   geminiMode: "live" | "mock";
+  summaryProvider?: SummaryProviderKind | "mock";
   cacheEnabled: boolean;
   warnings: string[];
   rateLimit?: {
     remaining: number;
     limit: number;
+  };
+  tokenEstimates?: {
+    batches: number;
+    avgTokensPerFile: number;
+    totalEstimatedInputTokens: number;
+    maxBatchTokens: number;
   };
 }
 

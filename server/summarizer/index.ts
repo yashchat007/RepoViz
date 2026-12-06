@@ -7,6 +7,18 @@ export {
   mergeChunkSummaries,
   summarizeBatchWithGemini,
 } from "./gemini";
+export { createGroqSummarizerContext, summarizeBatchWithGroq } from "./groq";
+export {
+  createSummarizerRunContext,
+  isLiveSummarizerAvailable,
+  summarizeBatchWithProvider,
+} from "./provider";
+export {
+  estimateTokensFromChars,
+  packFilesIntoTokenBatches,
+} from "./token-estimate";
+export { GroqModelPool } from "./groq-model-pool";
+export { AnalyzeTimeBudget } from "./analyze-time-budget";
 export { parseGeminiBatchResponse } from "./schemas";
 export type { GeminiFileAnalysis, GeminiBatchResponse } from "./schemas";
 export type {
