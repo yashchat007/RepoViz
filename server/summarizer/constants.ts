@@ -20,5 +20,5 @@ export const GROQ_MAX_FILE_PAYLOAD_TOKENS =
 export const DEFAULT_GROQ_MODELS = [
   "openai/gpt-oss-120b",
   "openai/gpt-oss-20b",
-  "qwen/qwen3-32b",
+  "qwen/qwen3.8-27b",
 ] as const;

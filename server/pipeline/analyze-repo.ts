@@ -21,7 +21,10 @@ import {
   summarizeBatchWithProvider,
   type SummarizerRunContext,
 } from "@server/summarizer/provider";
-import type { GeminiFileAnalysis } from "@server/summarizer/schemas";
+import {
+  normalizeFileAnalysis,
+  type GeminiFileAnalysis,
+} from "@server/summarizer/schemas";
 import {
   estimateTokensForText,
   packFilesIntoTokenBatches,
@@ -41,7 +44,10 @@ import { UsageTracker } from "@server/summarizer/usage-tracker";
 
 import { buildGraphFromAnalyses, buildPartialFileFromAnalysis } from "./build-graph";
 import { buildSkeletonFileGraph } from "./build-skeleton-graph";
+import { isToolingRepoPath } from "@shared/repo-paths";
+
 import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
+import { buildStaticToolingAnalysis } from "./tooling-summary";
 import { buildRepoOverview } from "./repo-overview";
 
 export type AnalyzeYield =
@@ -79,7 +85,11 @@ function formatSummarizeMessage(
   }
   const call = ctx.lastCall;
   const provider = call?.provider ?? (ctx.groq ? "groq" : "gemini");
-  const model = call?.model ?? ctx.groq?.pool.currentModel ?? ctx.gemini?.model ?? "model";
+  const model =
+    call?.model ??
+    ctx.groq?.fleet.modelForBatch(0) ??
+    ctx.gemini?.model ??
+    "model";
   const batchPart =
     batchNumber !== undefined ? `batch ${completed}/${total}` : `batch ${completed}/${total} done`;
   return `${provider} / ${model}, ${batchPart}`;
@@ -97,12 +107,14 @@ export async function* analyzeRepository(
 
   yield progress("config_check", "Checking configuration…", 2);
 
-  const groqCtx = createGroqSummarizerContext();
+  const groqCtx = await createGroqSummarizerContext();
   if (groqCtx) {
     groqCtx.onUsage = (model, u) => usage.recordLlmCall("groq", model, u);
+    groqCtx.on429 = () => usage.recordGroq429();
   }
   const geminiConfig = getSummarizerConfig();
   const summarizerCtx = createSummarizerRunContext(groqCtx, geminiConfig);
+  summarizerCtx.usage = usage;
   const summarizerLive = isLiveSummarizerAvailable(summarizerCtx);
 
   if (!summarizerLive) {
@@ -121,7 +133,7 @@ export async function* analyzeRepository(
   let files;
   let rateLimit;
   try {
-    const result = await fetchRepoSourceFiles(client, ref);
+    const result = await fetchRepoSourceFiles(client, ref, { githubMode: mode });
     files = result.files;
     rateLimit = result.rateLimit;
   } catch (e) {
@@ -178,16 +190,43 @@ export async function* analyzeRepository(
   };
 
   for (const file of files) {
+    if (isToolingRepoPath(file.path)) {
+      const staticCached = await getCachedAnalysis(file.sha);
+      const toolingAnalysis = staticCached
+        ? normalizeFileAnalysis(
+            {
+              path: file.path,
+              summary: staticCached.summary,
+              bullets: staticCached.bullets,
+              category: staticCached.category,
+              connections: staticCached.connections,
+              classes: staticCached.classes,
+            },
+            file.path,
+          )
+        : buildStaticToolingAnalysis(file.path, file.content, allPaths);
+      analyses.set(file.path, toolingAnalysis);
+      queueFileReady(file.path, toolingAnalysis);
+      if (staticCached) cacheHits += 1;
+      else {
+        await persistCache(file.path, file.sha, toolingAnalysis);
+      }
+      continue;
+    }
+
     const cached = await getCachedAnalysis(file.sha);
     if (cached) {
-      const fromCache: GeminiFileAnalysis = {
-        path: file.path,
-        summary: cached.summary,
-        bullets: cached.bullets,
-        category: cached.category ?? "CODE",
-        connections: cached.connections,
-        classes: cached.classes,
-      };
+      const fromCache = normalizeFileAnalysis(
+        {
+          path: file.path,
+          summary: cached.summary,
+          bullets: cached.bullets,
+          category: cached.category,
+          connections: cached.connections,
+          classes: cached.classes,
+        },
+        file.path,
+      );
       analyses.set(file.path, fromCache);
       queueFileReady(file.path, fromCache);
       cacheHits += 1;
@@ -388,12 +427,14 @@ export async function* analyzeRepository(
     },
   };
 
+  usage.repoOverviewFromCache = repoOverview.fromCache;
   usage.logLine({
     filesTotal: files.length,
     cacheHits,
     durationMs: Date.now() - runStartedAt,
     provider: summaryProvider === "mock" ? "mock" : summaryProvider,
     model: summarizerCtx.lastCall?.model ?? "n/a",
+    repoOverviewFromCache: repoOverview.fromCache,
   });
 
   yield progress("done", "Analysis complete.", 100);
@@ -482,17 +523,21 @@ async function summarizeOneBatch({
         ),
       };
 
-      const results = await summarizeBatchWithProvider(request, summarizerCtx);
+      const results = await summarizeBatchWithProvider(request, summarizerCtx, {
+        batchIndex,
+      });
       for (const r of results) {
-        const analysis =
+        const analysis = normalizeFileAnalysis(
           r.analysis ??
-          buildMockFileAnalysis(
-            r.path,
-            "",
-            r.contentSha,
-            allPaths,
-            "summarizer_error",
-          );
+            buildMockFileAnalysis(
+              r.path,
+              "",
+              r.contentSha,
+              allPaths,
+              "summarizer_error",
+            ),
+          r.path,
+        );
         await enrichWithParser(
           analysis,
           batch.find((b) => b.path === r.path)?.content ?? "",
@@ -549,9 +594,11 @@ async function enrichWithParser(
   analysis: GeminiFileAnalysis,
   content: string,
 ): Promise<void> {
+  Object.assign(analysis, normalizeFileAnalysis(analysis, analysis.path));
   const parsed = await parseSourceFile(analysis.path, content);
-  if (analysis.classes.length === 0 && parsed.symbols.length > 0) {
-    analysis.classes = parsed.symbols
+  const symbols = parsed.symbols ?? [];
+  if (analysis.classes.length === 0 && symbols.length > 0) {
+    analysis.classes = symbols
       .filter((s) => s.kind === "class" || s.kind === "function")
       .slice(0, 12)
       .map((s) => ({

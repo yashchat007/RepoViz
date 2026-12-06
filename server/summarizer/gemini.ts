@@ -7,7 +7,11 @@ import {
   GEMINI_BATCH_RESPONSE_SCHEMA,
   GEMINI_MERGE_SUMMARY_SCHEMA,
 } from "./gemini-response-schema";
-import { parseGeminiBatchResponse, type GeminiBatchResponse } from "./schemas";
+import {
+  mergeBatchAnalysesWithRequest,
+  parseGeminiBatchResponse,
+  type GeminiBatchResponse,
+} from "./schemas";
 import type {
   BatchSummaryRequest,
   BatchSummaryResult,
@@ -186,12 +190,16 @@ export async function summarizeBatchWithGemini(
     GEMINI_BATCH_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
   );
   const parsed = parseGeminiBatchResponse(raw);
+  const merged = mergeBatchAnalysesWithRequest(
+    request.files.map((f) => f.path),
+    parsed.files,
+  );
 
-  return parsed.files.map((f) => ({
+  return merged.map((f) => ({
     path: f.path,
     contentSha: request.files.find((x) => x.path === f.path)?.contentSha ?? "",
     summary: f.summary,
-    analysis: f,
+    analysis: f.summary.trim() ? f : undefined,
   }));
 }
 

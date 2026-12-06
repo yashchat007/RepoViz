@@ -32,6 +32,7 @@ export type SummarizerRunContext = {
   gemini: SummarizerConfig | null;
   lastCall: ActiveSummaryCall | null;
   aiLimitNotice: boolean;
+  usage?: import("./usage-tracker").UsageTracker;
 };
 
 export function createSummarizerRunContext(
@@ -48,19 +49,26 @@ export function isLiveSummarizerAvailable(ctx: SummarizerRunContext): boolean {
 export async function summarizeBatchWithProvider(
   request: BatchSummaryRequest,
   ctx: SummarizerRunContext,
+  options?: { batchIndex?: number },
 ): Promise<BatchSummaryResult[]> {
-  if (ctx.groq && !ctx.groq.pool.allExhausted) {
+  if (ctx.groq && !ctx.groq.fleet.allExhausted) {
     try {
-      const results = await summarizeBatchWithGroq(request, ctx.groq);
-      const model = ctx.groq.pool.currentModel ?? "groq";
+      const results = await summarizeBatchWithGroq(request, ctx.groq, options);
+      const model =
+        ctx.groq.fleet.modelForBatch(options?.batchIndex ?? 0) ?? "groq";
       ctx.lastCall = { provider: "groq", model };
       return results;
     } catch (e) {
-      if (ctx.groq.groqDailyLimitHit || ctx.groq.pool.allExhausted) {
+      if (ctx.groq.groqDailyLimitHit || ctx.groq.fleet.allExhausted) {
         ctx.aiLimitNotice = true;
       }
       if (ctx.gemini) {
+        ctx.usage?.recordGeminiFallback();
         const results = await summarizeBatchWithGemini(request, ctx.gemini);
+        ctx.usage?.recordLlmCall(
+          "gemini",
+          ctx.gemini.model ?? "gemini-4-hydrogen",
+        );
         ctx.lastCall = {
           provider: "gemini",
           model: ctx.gemini.model ?? "gemini-4-hydrogen",
@@ -90,15 +98,16 @@ export async function mergeChunkSummariesWithProvider(
 ): Promise<string> {
   if (chunkSummaries.length === 0) return "";
 
-  if (ctx.groq && !ctx.groq.pool.allExhausted) {
+  if (ctx.groq && !ctx.groq.fleet.allExhausted) {
     try {
       const merged = await mergeChunkSummariesWithGroq(path, chunkSummaries, ctx.groq);
-      const model = ctx.groq.pool.currentModel ?? "groq";
+      const model = ctx.groq.fleet.modelForBatch(0) ?? "groq";
       ctx.lastCall = { provider: "groq", model };
       return merged;
     } catch {
       if (ctx.groq.groqDailyLimitHit) ctx.aiLimitNotice = true;
       if (ctx.gemini) {
+        ctx.usage?.recordGeminiFallback();
         return mergeChunkSummariesWithGemini(path, chunkSummaries, ctx.gemini);
       }
       return chunkSummaries.join(" ");

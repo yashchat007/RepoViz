@@ -1,6 +1,6 @@
 import type { ClassGraph, FileGraph, FileGraphEdge, FileGraphNode } from "@shared/types";
 import type { FileInspectorData } from "@shared/pipeline";
-import type { GeminiFileAnalysis } from "@server/summarizer/schemas";
+import { normalizeFileAnalysis, type GeminiFileAnalysis } from "@server/summarizer/schemas";
 import type { RepoFileBlob } from "@server/github/ingest";
 
 import { guessImportConnections } from "./import-heuristics";
@@ -21,8 +21,9 @@ export function buildGraphFromAnalyses(
   const classGraphs: Record<string, ClassGraph> = {};
 
   for (const file of files) {
-    const analysis = analyses.get(file.path);
-    if (!analysis) continue;
+    const raw = analyses.get(file.path);
+    if (!raw) continue;
+    const analysis = normalizeFileAnalysis(raw, file.path);
 
     const importCount = analysis.connections.filter((c) => c.verb === "imports").length;
 
@@ -111,26 +112,27 @@ export function buildPartialFileFromAnalysis(
   inspector: FileInspectorData;
   edges: FileGraphEdge[];
 } {
-  const importCount = analysis.connections.filter((c) => c.verb === "imports").length;
+  const normalized = normalizeFileAnalysis(analysis, file.path);
+  const importCount = normalized.connections.filter((c) => c.verb === "imports").length;
 
   const node: FileGraphNode = {
     id: file.path,
     path: file.path,
-    summary: analysis.summary,
-    category: analysis.category,
+    summary: normalized.summary,
+    category: normalized.category,
     metrics: `${importCount} imports · ${file.lineCount} lines`,
   };
 
   const inspector: FileInspectorData = {
     path: file.path,
-    summary: analysis.summary,
-    bullets: analysis.bullets,
-    connects: analysis.connections.map((c) => ({
+    summary: normalized.summary,
+    bullets: normalized.bullets,
+    connects: normalized.connections.map((c) => ({
       label: c.targetPath,
       detail: c.verb,
     })),
     codePreview: file.content.split("\n").slice(0, 24).join("\n"),
-    category: analysis.category,
+    category: normalized.category,
     metrics: `${importCount} imports · ${file.lineCount} lines`,
     isMock: options.isMock,
     contentSha: file.sha,
@@ -145,7 +147,7 @@ export function buildPartialFileFromAnalysis(
     edges.push({ id: key, source, target, verb });
   };
 
-  for (const conn of analysis.connections) {
+  for (const conn of normalized.connections) {
     addEdge(file.path, conn.targetPath, conn.verb);
   }
 

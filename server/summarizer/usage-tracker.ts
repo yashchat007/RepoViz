@@ -7,6 +7,9 @@ export type UsageLog = {
   filesTotal: number;
   cacheHits: number;
   durationMs: number;
+  groq429Count: number;
+  geminiFallbackBatches: number;
+  repoOverviewFromCache: boolean;
 };
 
 export class UsageTracker {
@@ -15,6 +18,9 @@ export class UsageTracker {
   completionTokens = 0;
   lastProvider = "none";
   lastModel = "none";
+  groq429Count = 0;
+  geminiFallbackBatches = 0;
+  repoOverviewFromCache = false;
 
   recordLlmCall(
     provider: string,
@@ -28,10 +34,29 @@ export class UsageTracker {
     this.completionTokens += usage?.completion_tokens ?? 0;
   }
 
-  logLine(payload: Omit<UsageLog, keyof UsageTracker | "provider" | "model"> & {
-    provider?: string;
-    model?: string;
-  }) {
+  recordGroq429(): void {
+    this.groq429Count += 1;
+  }
+
+  recordGeminiFallback(): void {
+    this.geminiFallbackBatches += 1;
+  }
+
+  logLine(
+    payload: Omit<
+      UsageLog,
+      | "llmCalls"
+      | "promptTokens"
+      | "completionTokens"
+      | "groq429Count"
+      | "geminiFallbackBatches"
+      | "repoOverviewFromCache"
+    > & {
+      provider?: string;
+      model?: string;
+      repoOverviewFromCache?: boolean;
+    },
+  ) {
     const line: UsageLog = {
       provider: payload.provider ?? this.lastProvider,
       model: payload.model ?? this.lastModel,
@@ -41,6 +66,10 @@ export class UsageTracker {
       filesTotal: payload.filesTotal,
       cacheHits: payload.cacheHits,
       durationMs: payload.durationMs,
+      groq429Count: this.groq429Count,
+      geminiFallbackBatches: this.geminiFallbackBatches,
+      repoOverviewFromCache:
+        payload.repoOverviewFromCache ?? this.repoOverviewFromCache,
     };
     console.log(JSON.stringify({ repoviz_usage: line }));
   }

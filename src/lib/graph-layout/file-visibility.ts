@@ -1,43 +1,10 @@
+import { isToolingRepoPath } from "@shared/repo-paths";
 import type { FileGraph, FileGraphEdge, FileGraphNode } from "@shared/types";
 
 import { inferFileFlowRole } from "./file-role";
 
-const ROOT_CONFIG_NAMES = new Set([
-  "package.json",
-  "package-lock.json",
-  "tsconfig.json",
-  "vercel.json",
-  ".gitignore",
-  "README.md",
-  "readme.md",
-  "LICENSE",
-]);
-
 export function isToolingPath(path: string): boolean {
-  const lower = path.toLowerCase().replace(/\\/g, "/");
-  const base = path.split("/").pop() ?? "";
-
-  if (/^scripts\//.test(lower)) return true;
-  if (/(^|\/)__(tests|mocks)__\//.test(lower)) return true;
-  if (/(^|\/)tests?\//.test(lower)) return true;
-  if (/\.(test|spec)\.(tsx?|jsx?|mjs|cjs)$/.test(lower)) return true;
-  if (ROOT_CONFIG_NAMES.has(base)) return true;
-  if (/^\.[a-z0-9_-]+\.(json|js|cjs|mjs|yaml|yml)$/i.test(base)) return true;
-  if (/oxlintrc|eslintrc|prettierrc|commitlint|stylelint/i.test(lower)) return true;
-  if (/^public\//.test(lower)) return true;
-  if (/^(docs?|\.github)\//.test(lower)) return true;
-  if (base === "middleware.ts" && !/\/src\//.test(lower)) return false;
-
-  const role = inferFileFlowRole(path);
-  if (role === "entry" || role === "ui" || role === "hook" || role === "api") return false;
-  if (/^src\//.test(lower)) return false;
-  if (/^api\//.test(lower)) return false;
-
-  if (role === "client" && !/^src\//.test(lower)) {
-    return /\.(json|md|yml|yaml|toml)$/.test(lower);
-  }
-
-  return !/^src\//.test(lower) && !/^api\//.test(lower);
+  return isToolingRepoPath(path);
 }
 
 export function flowClusterKey(path: string): string {

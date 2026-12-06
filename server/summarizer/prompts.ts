@@ -7,30 +7,25 @@ export function buildBatchAnalysisPrompt(request: BatchSummaryRequest): string {
     )
     .join("\n\n");
 
+  const pathList = request.files.map((f) => f.path).join("\n");
+
   return `You are helping beginners understand a GitHub repository. Analyze each file below.
 
-Return strict JSON only that matches the provided response schema. No markdown fences, no prose before or after the JSON, no comments, and no trailing commas.
+Return ONE JSON object only. No markdown fences, no comments, no trailing commas.
 
-Schema (for reference):
-{
-  "files": [
-    {
-      "path": "string (exact path from input)",
-      "summary": "2-4 beginner-friendly sentences",
-      "bullets": ["what it does 1", "what it does 2"],
-      "category": "short tag like UI, API, AUTH, STATE, DB",
-      "connections": [{ "targetPath": "other/file.ts", "verb": "imports|renders|fetches|authorizes|calls" }],
-      "classes": [{ "name": "ClassName", "description": "one line", "calls": ["OtherClass"] }]
-    }
-  ]
-}
+Required shape:
+{"files":[{"path":"<exact path>","summary":"string","bullets":["string"],"category":"UI|API|AUTH|STATE|DB|CODE","connections":[{"targetPath":"string","verb":"imports|renders|fetches|authorizes|calls"}],"classes":[{"name":"string","description":"string","calls":["string"]}]}]}
 
-Rules:
-- Output must be one complete JSON object; never truncate strings mid-field.
-- Include every input file exactly once in "files".
-- Use only target paths that appear in this batch or plausible repo-relative paths.
-- Verb labels must be one of: imports, renders, fetches, authorizes, calls.
-- Keep class names aligned with code when possible.
+Hard rules:
+- "path" must match an input path exactly (see list below).
+- Every input file appears exactly once in "files".
+- "connections" and "classes" must be arrays (use [] if none).
+- "bullets" must be an array with 2-3 short strings.
+- Keep summaries complete; do not truncate mid-sentence.
+- Verbs must be one of: imports, renders, fetches, authorizes, calls.
+
+Input paths (use exactly):
+${pathList}
 
 Files:
 ${fileBlocks}`;
