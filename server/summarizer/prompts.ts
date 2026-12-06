@@ -20,8 +20,9 @@ Hard rules:
 - "path" must match an input path exactly (see list below).
 - Every input file appears exactly once in "files".
 - "connections" and "classes" must be arrays (use [] if none).
-- "bullets" must be an array with 2-3 short strings.
-- Keep summaries complete; do not truncate mid-sentence.
+- "summary": max 40 words. Short and complete — never cut off mid-word.
+- "bullets": exactly 2 strings, each under 12 words.
+- "connections": at most 6 entries; "classes": at most 4 entries.
 - Verbs must be one of: imports, renders, fetches, authorizes, calls.
 
 Input paths (use exactly):

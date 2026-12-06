@@ -7,8 +7,10 @@ import {
   GEMINI_BATCH_RESPONSE_SCHEMA,
   GEMINI_MERGE_SUMMARY_SCHEMA,
 } from "./gemini-response-schema";
+import { maxOutputTokensForBatchFileCount, splitBatchInHalf } from "./output-budget";
 import {
   mergeBatchAnalysesWithRequest,
+  parseBatchResponseFromText,
   parseGeminiBatchResponse,
   type GeminiBatchResponse,
 } from "./schemas";
@@ -19,7 +21,6 @@ import type {
 } from "./types";
 
 const GEMINI_MAX_OVERLOAD_RETRIES = 3;
-const GEMINI_JSON_PARSE_RETRIES = 1;
 const GEMINI_MAX_OUTPUT_TOKENS = 16_384;
 
 export class SummarizerConfigError extends Error {
@@ -83,15 +84,6 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function isJsonParseError(error: unknown): boolean {
-  if (error instanceof SyntaxError) return true;
-  if (error instanceof Error) {
-    const m = error.message.toLowerCase();
-    return m.includes("json") || m.includes("unterminated") || m.includes("unexpected token");
-  }
-  return false;
-}
-
 async function geminiGenerateText(
   prompt: string,
   config: SummarizerConfig,
@@ -144,34 +136,81 @@ async function geminiGenerateJson(
   prompt: string,
   config: SummarizerConfig,
   responseSchema: Record<string, unknown>,
+  maxOutputTokens = GEMINI_MAX_OUTPUT_TOKENS,
 ): Promise<unknown> {
   const generationConfig: GeminiGenerationConfig = {
     responseMimeType: "application/json",
     temperature: 0.25,
-    maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+    maxOutputTokens,
     responseSchema,
   };
 
-  let lastError: Error | undefined;
+  const text = await geminiGenerateText(prompt, config, generationConfig);
+  const parsed = parseBatchResponseFromText(text);
+  if (parsed.files.length > 0) {
+    return { files: parsed.files };
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (e) {
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+}
 
-  for (let parseAttempt = 0; parseAttempt <= GEMINI_JSON_PARSE_RETRIES; parseAttempt++) {
-    try {
-      const text = await geminiGenerateText(prompt, config, generationConfig);
-      return JSON.parse(text) as unknown;
-    } catch (e) {
-      lastError = e instanceof Error ? e : new Error(String(e));
-      if (isJsonParseError(e) && parseAttempt < GEMINI_JSON_PARSE_RETRIES) {
-        console.warn("[repoviz] Gemini JSON parse failed; retrying batch", {
-          attempt: parseAttempt + 1,
-          message: lastError.message,
-        });
-        continue;
-      }
-      throw lastError;
-    }
+async function geminiBatchOnce(
+  request: BatchSummaryRequest,
+  config: SummarizerConfig,
+): Promise<BatchSummaryResult[]> {
+  const prompt = buildBatchAnalysisPrompt(request);
+  const maxOut = maxOutputTokensForBatchFileCount(request.files.length);
+  const raw = await geminiGenerateJson(
+    prompt,
+    config,
+    GEMINI_BATCH_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
+    maxOut,
+  );
+  const merged = mergeBatchAnalysesWithRequest(
+    request.files.map((f) => f.path),
+    parseGeminiBatchResponse(raw).files,
+  );
+
+  const results = merged.map((f) => ({
+    path: f.path,
+    contentSha: request.files.find((x) => x.path === f.path)?.contentSha ?? "",
+    summary: f.summary,
+    analysis: f.summary.trim() ? f : undefined,
+  }));
+
+  const missing = request.files.filter((f) => {
+    const row = results.find((r) => r.path === f.path);
+    return !row?.analysis;
+  });
+
+  if (missing.length === 0) return results;
+
+  if (missing.length < request.files.length && missing.length <= 4) {
+    const retries = await Promise.all(
+      missing.map((f) => geminiBatchOnce({ files: [f] }, config)),
+    );
+    const byPath = new Map(retries.flat().map((r) => [r.path, r]));
+    return request.files.map(
+      (f) =>
+        byPath.get(f.path) ?? results.find((r) => r.path === f.path)!,
+    );
   }
 
-  throw lastError ?? new Error("Gemini JSON parse failed");
+  if (missing.length === request.files.length && request.files.length > 1) {
+    const [left, right] = splitBatchInHalf(request.files);
+    const [a, b] = await Promise.all([
+      geminiBatchOnce({ files: left }, config),
+      right.length
+        ? geminiBatchOnce({ files: right }, config)
+        : Promise.resolve([]),
+    ]);
+    return [...a, ...b];
+  }
+
+  return results;
 }
 
 export async function summarizeBatchWithGemini(
@@ -182,25 +221,21 @@ export async function summarizeBatchWithGemini(
   if (!active) {
     throw new SummarizerConfigError("GEMINI_API_KEY is not configured");
   }
+  if (!request.files.length) return [];
 
-  const prompt = buildBatchAnalysisPrompt(request);
-  const raw = await geminiGenerateJson(
-    prompt,
-    active,
-    GEMINI_BATCH_RESPONSE_SCHEMA as unknown as Record<string, unknown>,
-  );
-  const parsed = parseGeminiBatchResponse(raw);
-  const merged = mergeBatchAnalysesWithRequest(
-    request.files.map((f) => f.path),
-    parsed.files,
-  );
-
-  return merged.map((f) => ({
-    path: f.path,
-    contentSha: request.files.find((x) => x.path === f.path)?.contentSha ?? "",
-    summary: f.summary,
-    analysis: f.summary.trim() ? f : undefined,
-  }));
+  try {
+    return await geminiBatchOnce(request, active);
+  } catch (e) {
+    if (request.files.length > 1) {
+      const [left, right] = splitBatchInHalf(request.files);
+      const [a, b] = await Promise.all([
+        geminiBatchOnce({ files: left }, active).catch(() => []),
+        geminiBatchOnce({ files: right }, active).catch(() => []),
+      ]);
+      if (a.length + b.length > 0) return [...a, ...b];
+    }
+    throw e;
+  }
 }
 
 export async function mergeChunkSummaries(

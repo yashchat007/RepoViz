@@ -10,7 +10,7 @@ export const GROQ_MAX_REQUEST_TOKENS = 6_000;
 /** Reserved for system + schema instructions in each Groq request. */
 export const GROQ_PROMPT_OVERHEAD_TOKENS = 1_200;
 
-/** Cap completion tokens for Groq free tier budgeting. */
+/** Legacy default; batches use maxOutputTokensForBatchFileCount(). */
 export const GROQ_MAX_OUTPUT_TOKENS = 1_500;
 
 /** File payload budget inside a single Groq request. */

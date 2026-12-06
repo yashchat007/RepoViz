@@ -88,3 +88,88 @@ export function salvageJsonObject(text: string): unknown | null {
     return null;
   }
 }
+
+/** Extract fully closed objects from a truncated {"files":[...]} payload. */
+export function salvageCompleteFileObjectsFromBatchJson(
+  text: string,
+): GeminiFileAnalysis[] {
+  const filesKey = text.indexOf('"files"');
+  if (filesKey < 0) return [];
+
+  const arrayStart = text.indexOf("[", filesKey);
+  if (arrayStart < 0) return [];
+
+  const results: GeminiFileAnalysis[] = [];
+  let i = arrayStart + 1;
+
+  while (i < text.length) {
+    while (i < text.length && /[\s,]/.test(text[i]!)) i += 1;
+    if (i >= text.length || text[i] === "]") break;
+    if (text[i] !== "{") {
+      i += 1;
+      continue;
+    }
+
+    const start = i;
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+
+    for (; i < text.length; i += 1) {
+      const c = text[i]!;
+      if (inString) {
+        if (escape) escape = false;
+        else if (c === "\\") escape = true;
+        else if (c === '"') inString = false;
+        continue;
+      }
+      if (c === '"') {
+        inString = true;
+        continue;
+      }
+      if (c === "{") depth += 1;
+      else if (c === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          const slice = text.slice(start, i + 1);
+          try {
+            results.push(
+              normalizeFileAnalysis(
+                JSON.parse(slice) as unknown,
+                `salvaged-${results.length}`,
+              ),
+            );
+          } catch {
+            // skip malformed object
+          }
+          i += 1;
+          break;
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+export function parseBatchResponseFromText(text: string): GeminiBatchResponse {
+  const trimmed = text.trim();
+  try {
+    return parseGeminiBatchResponse(JSON.parse(trimmed) as unknown);
+  } catch {
+  // fall through
+  }
+
+  const salvaged = salvageJsonObject(trimmed);
+  if (salvaged) {
+    const parsed = parseGeminiBatchResponse(salvaged);
+    if (parsed.files.length > 0) return parsed;
+  }
+
+  const objects = salvageCompleteFileObjectsFromBatchJson(trimmed);
+  if (objects.length > 0) {
+    return { files: objects };
+  }
+
+  return { files: [] };
+}

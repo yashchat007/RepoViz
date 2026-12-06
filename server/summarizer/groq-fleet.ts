@@ -34,11 +34,20 @@ export class GroqFleet {
     return this.models.length === 0 || this.exhausted.size >= this.models.length;
   }
 
+  liveModels(): string[] {
+    return this.models.filter((m) => !this.exhausted.has(m));
+  }
+
   modelForBatch(batchIndex: number): string | null {
     if (this.allExhausted) return null;
-    const live = this.models.filter((m) => !this.exhausted.has(m));
+    const live = this.liveModels();
     if (live.length === 0) return null;
     return live[batchIndex % live.length]!;
+  }
+
+  alternateModel(current: string): string | null {
+    const live = this.liveModels().filter((m) => m !== current);
+    return live[0] ?? null;
   }
 
   markExhausted(model: string): void {
@@ -70,26 +79,90 @@ export class GroqFleet {
     }
   }
 
-  async acquire(model: string, estimatedTokens: number): Promise<void> {
+  private canSatisfyNow(model: string, estimatedTokens: number): boolean {
     const state = this.buckets.get(model);
-    if (!state) return;
-
-    for (let attempt = 0; attempt < 12; attempt++) {
-      this.refreshWindow(state);
-      if (
-        state.remainingTokens >= estimatedTokens &&
-        state.remainingRequests > 0 &&
-        !state.exhaustedDaily
-      ) {
-        state.remainingTokens -= estimatedTokens;
-        state.remainingRequests -= 1;
-        return;
-      }
-      const waitMs = Math.min(
-        4_000,
-        Math.max(200, state.resetTokensAt - Date.now(), state.resetRequestsAt - Date.now()),
-      );
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
+    if (!state || state.exhaustedDaily || this.exhausted.has(model)) return false;
+    this.refreshWindow(state);
+    return (
+      state.remainingTokens >= estimatedTokens && state.remainingRequests > 0
+    );
   }
+
+  private reserve(model: string, estimatedTokens: number): void {
+    const state = this.buckets.get(model)!;
+    state.remainingTokens = Math.max(0, state.remainingTokens - estimatedTokens);
+    state.remainingRequests = Math.max(0, state.remainingRequests - 1);
+  }
+
+  /**
+   * Pick a model with budget now, preferring the batch rotation slot.
+   * Waits only when every live model is short on TPM/RPM.
+   */
+  async acquireAny(
+    estimatedTokens: number,
+    preferBatchIndex: number,
+  ): Promise<string> {
+    const preferred = this.modelForBatch(preferBatchIndex);
+
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const live = this.liveModels();
+      if (live.length === 0) {
+        throw new Error("All Groq models exhausted for this run");
+      }
+
+      const ordered = [...live].sort((a, b) => {
+        const score = (m: string) => {
+          let s = this.canSatisfyNow(m, estimatedTokens) ? 10_000 : 0;
+          if (m === preferred) s += 500;
+          const st = this.buckets.get(m);
+          if (st) s += st.remainingTokens;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+
+      for (const model of ordered) {
+        if (this.canSatisfyNow(model, estimatedTokens)) {
+          this.reserve(model, estimatedTokens);
+          return model;
+        }
+      }
+
+      let minWait = 4_000;
+      for (const model of live) {
+        const state = this.buckets.get(model);
+        if (!state) continue;
+        this.refreshWindow(state);
+        const wait = Math.max(
+          50,
+          state.resetTokensAt - Date.now(),
+          state.resetRequestsAt - Date.now(),
+        );
+        minWait = Math.min(minWait, wait);
+      }
+      await new Promise((r) => setTimeout(r, Math.min(minWait, 1_500)));
+    }
+
+    const fallback = preferred ?? liveModelsFallback(this);
+    if (fallback && this.canSatisfyNow(fallback, Math.min(estimatedTokens, 2_000))) {
+      this.reserve(fallback, estimatedTokens);
+      return fallback;
+    }
+
+    throw new Error("Groq fleet could not acquire model budget");
+  }
+
+  /** @deprecated use acquireAny */
+  async acquire(model: string, estimatedTokens: number): Promise<void> {
+    if (this.canSatisfyNow(model, estimatedTokens)) {
+      this.reserve(model, estimatedTokens);
+      return;
+    }
+    await this.acquireAny(estimatedTokens, this.models.indexOf(model));
+  }
+}
+
+function liveModelsFallback(fleet: GroqFleet): string | null {
+  const live = fleet.liveModels();
+  return live[0] ?? null;
 }

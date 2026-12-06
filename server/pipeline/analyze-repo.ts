@@ -56,8 +56,10 @@ export type AnalyzeYield =
   | AnalyzeFileReadyEvent
   | RepoAnalysisResult;
 
-/** Parallel summary batches (keep ≤5 to avoid rate spikes). */
-const SUMMARY_BATCH_CONCURRENCY = 4;
+function summaryBatchConcurrency(summarizerCtx: SummarizerRunContext): number {
+  const n = summarizerCtx.groq?.fleet.liveModels().length ?? 1;
+  return Math.max(6, n * 3);
+}
 
 const AI_LIMIT_NOTICE =
   "Free AI limit reached for today; some files show placeholders";
@@ -273,9 +275,29 @@ export async function* analyzeRepository(
       : "gemini"
     : "mock";
 
+  let repoOverviewPromise: Promise<
+    Awaited<ReturnType<typeof buildRepoOverview>>
+  > | null = null;
+  const batchProgress = { completedCount: 0 };
+  const overviewThreshold = Math.max(1, Math.ceil(batchTotal * 0.65));
+
+  const maybeStartRepoOverview = () => {
+    if (repoOverviewPromise || !summarizerLive) return;
+    if (batchProgress.completedCount < overviewThreshold) return;
+    repoOverviewPromise = buildRepoOverview(
+      ref.owner,
+      ref.repo,
+      files.map((f) => f.sha),
+      analyses,
+      summarizerCtx,
+    );
+  };
+
+  const batchConcurrency = summaryBatchConcurrency(summarizerCtx);
+
   if (batchTotal > 0) {
     const intro = summarizerLive
-      ? `${summaryProvider}: ${batchTotal} token-budgeted batches (up to ${SUMMARY_BATCH_CONCURRENCY} at a time)…`
+      ? `${summaryProvider}: ${batchTotal} token-budgeted batches (up to ${batchConcurrency} at a time)…`
       : `Generating mock summaries: ${batchTotal} batches…`;
     yield progress("summarize", intro, 36, { batchTotal });
 
@@ -329,7 +351,7 @@ export async function* analyzeRepository(
       applyTimeBudgetSkips();
 
       while (
-        active.length < SUMMARY_BATCH_CONCURRENCY &&
+        active.length < batchConcurrency &&
         launchIndex < batchTotal &&
         timeBudget.shouldScheduleMoreBatches()
       ) {
@@ -349,6 +371,7 @@ export async function* analyzeRepository(
         yield streamEvents.shift()!;
       }
       completedCount += 1;
+      batchProgress.completedCount = completedCount;
       if (summarizerCtx.lastCall) {
         summaryProvider = summarizerCtx.lastCall.provider;
       }
@@ -365,7 +388,18 @@ export async function* analyzeRepository(
           batchTotal,
         },
       );
+      maybeStartRepoOverview();
       void finishedIndex;
+    }
+
+    if (!repoOverviewPromise && summarizerLive) {
+      repoOverviewPromise = buildRepoOverview(
+        ref.owner,
+        ref.repo,
+        files.map((f) => f.sha),
+        analyses,
+        summarizerCtx,
+      );
     }
 
     if (skippedForBudget.size > 0) {
@@ -389,13 +423,15 @@ export async function* analyzeRepository(
     { isMock: !summarizerLive },
   );
 
-  const repoOverview = await buildRepoOverview(
-    ref.owner,
-    ref.repo,
-    files.map((f) => f.sha),
-    analyses,
-    summarizerLive ? summarizerCtx : null,
-  );
+  const repoOverview = repoOverviewPromise
+    ? await repoOverviewPromise
+    : await buildRepoOverview(
+        ref.owner,
+        ref.repo,
+        files.map((f) => f.sha),
+        analyses,
+        summarizerLive ? summarizerCtx : null,
+      );
 
   yield progress("layout", "Finalizing layout…", 92);
 
@@ -495,16 +531,17 @@ async function summarizeOneBatch({
         files: await Promise.all(
           prepared.map(async (p) => {
             if (p.chunks.length > 1) {
-              const chunkSummaries: string[] = [];
-              for (const chunk of p.chunks) {
-                const one = await summarizeBatchWithProvider(
-                  {
-                    files: [{ ...p.input, content: chunk }],
-                  },
-                  summarizerCtx,
-                );
-                chunkSummaries.push(one[0]?.summary ?? "");
-              }
+              const chunkSummaries = await Promise.all(
+                p.chunks.map((chunk) =>
+                  summarizeBatchWithProvider(
+                    {
+                      files: [{ ...p.input, content: chunk }],
+                    },
+                    summarizerCtx,
+                    { batchIndex },
+                  ).then((one) => one[0]?.summary ?? ""),
+                ),
+              );
               const merged = await mergeChunkSummariesWithProvider(
                 p.input.path,
                 chunkSummaries,
@@ -527,11 +564,21 @@ async function summarizeOneBatch({
         batchIndex,
       });
       for (const r of results) {
+        let analysisSource = r.analysis;
+        if (!analysisSource) {
+          const blob = batch.find((b) => b.path === r.path);
+          const retry = await summarizeBatchWithProvider(
+            { files: [{ path: r.path, content: blob?.content ?? "", contentSha: r.contentSha }] },
+            summarizerCtx,
+            { batchIndex: batchIndex + 1000 },
+          );
+          analysisSource = retry[0]?.analysis;
+        }
         const analysis = normalizeFileAnalysis(
-          r.analysis ??
+          analysisSource ??
             buildMockFileAnalysis(
               r.path,
-              "",
+              batch.find((b) => b.path === r.path)?.content ?? "",
               r.contentSha,
               allPaths,
               "summarizer_error",

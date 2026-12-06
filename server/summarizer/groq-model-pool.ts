@@ -79,17 +79,10 @@ export class GroqModelPool {
   }
 }
 
+/** Optional tiny backoff when Groq sends retry-after on a 200 (rare). TPM is enforced in GroqFleet. */
 export async function paceGroqAfterResponse(limits: GroqRateLimitSnapshot): Promise<void> {
   if (limits.retryAfterSeconds && limits.retryAfterSeconds > 0) {
-    await sleepMs(limits.retryAfterSeconds * 1000);
-    return;
-  }
-  if (
-    limits.remainingTokens !== undefined &&
-    limits.remainingTokens < 500 &&
-    limits.resetTokensSeconds
-  ) {
-    await sleepMs(Math.min(limits.resetTokensSeconds * 1000, 15_000));
+    await sleepMs(Math.min(limits.retryAfterSeconds * 1000, 2_000));
   }
 }
 

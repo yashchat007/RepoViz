@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts shared/repo-paths.test.ts"
+    "test": "node --import tsx --test server/summarizer/summarizer.test.ts server/summarizer/edge-routing.test.ts server/summarizer/schemas.test.ts server/summarizer/output-budget.test.ts shared/repo-paths.test.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.13",

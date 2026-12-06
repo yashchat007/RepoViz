@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import {
   mergeBatchAnalysesWithRequest,
   normalizeFileAnalysis,
+  parseBatchResponseFromText,
   parseGeminiBatchResponse,
+  salvageCompleteFileObjectsFromBatchJson,
 } from "./schemas";
 
 describe("normalizeFileAnalysis", () => {
@@ -33,6 +35,25 @@ describe("parseGeminiBatchResponse", () => {
   it("handles missing files array", () => {
     const out = parseGeminiBatchResponse({});
     assert.deepEqual(out.files, []);
+  });
+});
+
+describe("salvageCompleteFileObjectsFromBatchJson", () => {
+  it("recovers closed file objects from truncated array", () => {
+    const truncated = `{"files":[{"path":"a.ts","summary":"one","bullets":[],"category":"CODE","connections":[],"classes":[]},{"path":"b.ts","summary":"two","bullets":[],"category":"CODE","connections":[],"classes":[]},{"path":"c.ts","summary":"thi`;
+    const salvaged = salvageCompleteFileObjectsFromBatchJson(truncated);
+    assert.equal(salvaged.length, 2);
+    assert.equal(salvaged[0]!.path, "a.ts");
+    assert.equal(salvaged[1]!.path, "b.ts");
+  });
+});
+
+describe("parseBatchResponseFromText", () => {
+  it("uses salvage when JSON is truncated", () => {
+    const text = `{"files":[{"path":"x.ts","summary":"ok","bullets":["a","b"],"category":"CODE","connections":[],"classes":[]},{"path":"y.ts","summary":"par`;
+    const parsed = parseBatchResponseFromText(text);
+    assert.equal(parsed.files.length, 1);
+    assert.equal(parsed.files[0]!.path, "x.ts");
   });
 });
 
