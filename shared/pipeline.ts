@@ -36,6 +36,12 @@ export interface FileInspectorData {
   contentSha: string;
 }
 
+export interface RepoOverview {
+  summary: string;
+  bullets: string[];
+  fromCache?: boolean;
+}
+
 export interface RepoAnalysisMeta {
   repoUrl: string;
   owner: string;
@@ -49,6 +55,7 @@ export interface RepoAnalysisMeta {
     remaining: number;
     limit: number;
   };
+  repoOverview?: RepoOverview;
   tokenEstimates?: {
     batches: number;
     avgTokensPerFile: number;

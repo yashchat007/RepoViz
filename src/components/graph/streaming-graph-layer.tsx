@@ -66,7 +66,7 @@ function StreamingGraphInner({
             metrics: n.metrics,
             selected: selectedPath === n.path,
             ghost: !ready,
-            ready,
+            ready: ready || false,
             animateReducedMotion: reducedMotion,
             onSelect: onSelectFile,
           },

@@ -3,40 +3,43 @@
 import {
   type Edge,
   type Node,
-  MarkerType,
+  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ClassGraph, FileGraph } from "@shared/types";
 
 import { useDualGraphLayout } from "@/hooks/use-dual-graph-layout";
+import { usePrefersReducedMotion } from "@/hooks/use-page-visible";
+import {
+  maxHandlesForNode,
+  routeFileEdges,
+} from "@/lib/graph/assign-edge-handles";
+import { paintFileEdge } from "@/lib/graph/edge-paint";
 import {
   filterFileGraphForView,
-  isToolingPath,
 } from "@/lib/graph-layout/file-visibility";
 
+import { EdgeLegend } from "./edge-legend";
 import { DashedEdge } from "./edges/dashed-edge";
-import { VerbEdge } from "./edges/verb-edge";
+import { FlowEdge } from "./edges/flow-edge";
+import { GraphEdgeMarkers } from "./edges/graph-edge-markers";
 import { ClassNode } from "./nodes/class-node";
 import { ClusterNode } from "./nodes/cluster-node";
 import { FileNode } from "./nodes/file-node";
 
 const nodeTypes = { file: FileNode, class: ClassNode, cluster: ClusterNode };
-const edgeTypes = { verb: VerbEdge, dashed: DashedEdge };
+const edgeTypes = { flow: FlowEdge, dashed: DashedEdge };
 
-const FLOW_EDGE_BASE_OPACITY = 0.38;
-const FADED_EDGE_OPACITY = 0.12;
-
-const FLOW_MARKER = {
-  type: MarkerType.ArrowClosed,
-  width: 16,
-  height: 16,
-  color: "var(--edge-stroke)",
-} as const;
+function emitGraphInteract(active: boolean) {
+  window.dispatchEvent(
+    new CustomEvent("repoviz-graph-interacting", { detail: { active } }),
+  );
+}
 
 interface DualGraphLayerProps {
   fileGraph: FileGraph;
@@ -46,38 +49,6 @@ interface DualGraphLayerProps {
   layoutKey: string;
   showAllEdges: boolean;
   onShowAllEdgesChange: (value: boolean) => void;
-}
-
-function edgePaint(
-  source: string,
-  target: string,
-  focusNodeId: string | null,
-  showAllEdges: boolean,
-  visibleIds: Set<string>,
-): { opacity: number; showLabel: boolean; bright: boolean } {
-  if (!visibleIds.has(source) || !visibleIds.has(target)) {
-    return { opacity: 0, showLabel: false, bright: false };
-  }
-
-  const toolingEdge = isToolingPath(source) || isToolingPath(target);
-
-  if (showAllEdges) {
-    return { opacity: toolingEdge ? 0.35 : 0.55, showLabel: true, bright: false };
-  }
-
-  const incident = Boolean(focusNodeId) && (source === focusNodeId || target === focusNodeId);
-  if (incident) {
-    return { opacity: 1, showLabel: true, bright: true };
-  }
-
-  if (!toolingEdge) {
-    if (focusNodeId) {
-      return { opacity: FADED_EDGE_OPACITY, showLabel: false, bright: false };
-    }
-    return { opacity: FLOW_EDGE_BASE_OPACITY, showLabel: false, bright: false };
-  }
-
-  return { opacity: 0, showLabel: false, bright: false };
 }
 
 function DualGraphInner({
@@ -90,15 +61,31 @@ function DualGraphInner({
   onShowAllEdgesChange,
 }: DualGraphLayerProps) {
   const { fitView } = useReactFlow();
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const hoverRef = useRef<string | null>(null);
+  const [hoverTick, setHoverTick] = useState(0);
+  const [focusLocked, setFocusLocked] = useState(false);
   const [showTooling, setShowTooling] = useState(false);
-  const hasSelection = Boolean(selectedPath);
-  const focusNodeId = hoveredNodeId ?? selectedPath;
+
+  const bumpHover = useCallback((id: string | null) => {
+    hoverRef.current = id;
+    setHoverTick((t) => t + 1);
+  }, []);
 
   const { nodes: visibleNodes, edges: visibleEdges, toolingCount, visibleIds } = useMemo(
     () => filterFileGraphForView(fileGraph, showTooling),
     [fileGraph, showTooling],
   );
+
+  const routedEdges = useMemo(() => routeFileEdges(visibleEdges), [visibleEdges]);
+
+  const handleCounts = useMemo(() => {
+    const map = new Map<string, { in: number; out: number }>();
+    for (const n of visibleNodes) {
+      map.set(n.id, maxHandlesForNode(n.id, routedEdges));
+    }
+    return map;
+  }, [routedEdges, visibleNodes]);
 
   const viewGraph: FileGraph = useMemo(
     () => ({ nodes: visibleNodes, edges: visibleEdges }),
@@ -110,6 +97,14 @@ function DualGraphInner({
     classGraph,
     selectedPath,
     showTooling,
+  );
+
+  const onSelectStable = useCallback(
+    (path: string) => {
+      onSelectFile(path);
+      setFocusLocked(true);
+    },
+    [onSelectFile],
   );
 
   const nodes: Node[] = useMemo(() => {
@@ -132,6 +127,7 @@ function DualGraphInner({
     for (const n of visibleNodes) {
       const pos = layout.file.positions.get(n.id);
       if (!pos) continue;
+      const handles = handleCounts.get(n.id) ?? { in: 1, out: 1 };
       fileNodes.push({
         id: n.id,
         type: "file",
@@ -141,9 +137,11 @@ function DualGraphInner({
           category: n.category,
           metrics: n.metrics ?? n.summary.slice(0, 40),
           selected: selectedPath === n.path,
-          dimmed: hasSelection && selectedPath !== n.path,
-          focused: focusNodeId === n.id,
-          onSelect: onSelectFile,
+          dimmed: focusLocked && selectedPath !== n.path,
+          ready: true,
+          inHandleCount: handles.in,
+          outHandleCount: handles.out,
+          onSelect: onSelectStable,
         },
         zIndex: 1,
       });
@@ -163,118 +161,163 @@ function DualGraphInner({
     return [...clusterNodes, ...fileNodes, ...classNodes];
   }, [
     classGraph.nodes,
-    focusNodeId,
-    hasSelection,
+    focusLocked,
+    handleCounts,
     layout,
-    onSelectFile,
+    onSelectStable,
     selectedPath,
     visibleNodes,
   ]);
 
   const edges: Edge[] = useMemo(() => {
-    const paintFor = (source: string, target: string) =>
-      edgePaint(source, target, focusNodeId, showAllEdges, visibleIds);
+    void hoverTick;
+    const focus = hoverRef.current ?? selectedPath;
 
-    const fileEdges: Edge[] = fileGraph.edges.map((e) => {
-      const paint = paintFor(e.source, e.target);
+    const fileEdges: Edge[] = routedEdges.map((e) => {
+      const paint = paintFileEdge(e, focus, showAllEdges, visibleIds, focusLocked);
       return {
         id: e.id,
         source: e.source,
         target: e.target,
-        sourceHandle: "right",
-        targetHandle: "left",
-        type: "verb",
-        label: e.verb,
-        markerEnd: FLOW_MARKER,
+        sourceHandle: e.sourceHandle,
+        targetHandle: e.targetHandle,
+        type: "flow",
         style: { opacity: paint.opacity },
-        data: { showLabel: paint.showLabel, bright: paint.bright },
+        data: {
+          verb: e.verb,
+          sourcePath: e.source,
+          targetPath: e.target,
+          showLabel: paint.showLabel,
+          bright: paint.bright,
+          dimmed: paint.dimmed,
+          direction: paint.direction,
+          curvatureIndex: e.curvatureIndex,
+          parallelCount: e.parallelCount,
+          pulseSelected: paint.pulseSelected,
+        },
       };
     });
 
     const classEdges: Edge[] = classGraph.edges.map((e) => {
       const source = `class-${e.source}`;
       const target = `class-${e.target}`;
-      const paint = paintFor(source, target);
+      const incident =
+        selectedPath &&
+        (source.startsWith("class-") || target.startsWith("class-"));
+      const opacity = selectedPath ? (incident ? 0.9 : 0.2) : 0.35;
       return {
         id: `class-${e.id}`,
         source,
         target,
-        sourceHandle: "right",
-        targetHandle: "left",
-        type: "verb",
-        label: e.label,
-        markerEnd: FLOW_MARKER,
-        style: { opacity: paint.opacity },
-        data: { showLabel: paint.showLabel, bright: paint.bright },
+        type: "flow",
+        data: {
+          verb: "calls",
+          sourcePath: source,
+          targetPath: target,
+          showLabel: Boolean(selectedPath),
+        },
+        style: { opacity },
       };
     });
 
     const bridgeEdges: Edge[] =
       selectedPath && classGraph.nodes.length && visibleIds.has(selectedPath)
-        ? classGraph.nodes.map((c, i) => {
-            const source = selectedPath;
-            const target = `class-${c.id}`;
-            const paint = paintFor(source, target);
-            return {
-              id: `bridge-${i}`,
-              source,
-              sourceHandle: "right",
-              target,
-              targetHandle: "left",
-              type: "dashed",
-              style: { opacity: paint.opacity },
-              data: { showLabel: false },
-            };
-          })
+        ? classGraph.nodes.map((c, i) => ({
+            id: `bridge-${i}`,
+            source: selectedPath,
+            sourceHandle: "out-0",
+            target: `class-${c.id}`,
+            targetHandle: "in-0",
+            type: "dashed",
+            style: { opacity: 0.55 },
+            data: { showLabel: false },
+          }))
         : [];
 
     return [...fileEdges, ...classEdges, ...bridgeEdges];
   }, [
     classGraph.edges,
     classGraph.nodes,
-    fileGraph.edges,
-    focusNodeId,
+    focusLocked,
+    hoverTick,
+    routedEdges,
     selectedPath,
     showAllEdges,
     visibleIds,
   ]);
 
+  const focusNeighbors = useCallback(
+    (path: string) => {
+      const neighborIds = new Set<string>([path]);
+      for (const e of routedEdges) {
+        if (e.source === path) neighborIds.add(e.target);
+        if (e.target === path) neighborIds.add(e.source);
+      }
+      void fitView({
+        nodes: [...neighborIds].map((id) => ({ id })),
+        padding: 0.28,
+        duration: reducedMotion ? 0 : 380,
+        maxZoom: 1.1,
+      });
+    },
+    [fitView, reducedMotion, routedEdges],
+  );
+
+  useEffect(() => {
+    if (selectedPath && focusLocked) {
+      focusNeighbors(selectedPath);
+    }
+  }, [focusLocked, focusNeighbors, selectedPath]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFocusLocked(false);
+        hoverRef.current = null;
+        setHoverTick((t) => t + 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const refit = useCallback(() => {
+    if (focusLocked) return;
     const ids = layout?.file.fitNodeIds ?? [];
     const t = setTimeout(() => {
       if (ids.length > 0) {
         fitView({
           nodes: ids.map((id) => ({ id })),
           padding: 0.22,
-          duration: 320,
+          duration: reducedMotion ? 0 : 320,
           minZoom: 0.28,
           maxZoom: 0.88,
         });
       } else {
-        fitView({ padding: 0.14, duration: 320 });
+        fitView({ padding: 0.14, duration: reducedMotion ? 0 : 320 });
       }
     }, 140);
     return () => clearTimeout(t);
-  }, [fitView, layout?.file.fitNodeIds]);
+  }, [fitView, focusLocked, layout?.file.fitNodeIds, reducedMotion]);
 
   useEffect(() => {
-    if (!layout || computing) return;
+    if (!layout || computing || focusLocked) return;
     return refit();
-  }, [computing, layout, layoutKey, refit, showTooling, visibleNodes.length, selectedPath]);
+  }, [computing, focusLocked, layout, layoutKey, refit, showTooling, visibleNodes.length]);
 
   return (
     <div className="relative flex-1 min-h-0 repoviz-graph-surface">
-      <div className="absolute left-4 top-3 z-10 flex items-center gap-2">
+      <GraphEdgeMarkers />
+      <EdgeLegend />
+      <div className="absolute left-4 top-3 z-10 flex items-center gap-2 pointer-events-none">
         <p className="repoviz-section-label">file flow</p>
         <span className="font-mono text-[10px] lowercase text-[var(--text-muted)]">
           entry → ui → hooks → client → api → data
         </span>
+        {focusLocked && (
+          <span className="repoviz-mono-chip text-[9px] pointer-events-auto">focus · esc</span>
+        )}
       </div>
-      {hasSelection && classGraph.nodes.length > 0 && (
-        <p className="repoviz-section-label absolute left-4 bottom-[22%] z-10 pointer-events-none">
-          classes · {selectedPath?.split("/").pop()}
-        </p>
-      )}
       <div className="absolute right-3 top-3 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[50%]">
         {computing && (
           <span className="repoviz-frosted h-7 rounded-full border border-[var(--border-panel)] px-2.5 text-[10px] text-[var(--text-muted)] flex items-center">
@@ -286,7 +329,6 @@ function DualGraphInner({
             type="button"
             onClick={() => setShowTooling((v) => !v)}
             aria-pressed={showTooling}
-            title={`${toolingCount} config, script, and test files`}
             className={[
               "repoviz-mono-chip h-7 text-[10px]",
               showTooling ? "text-[var(--accent)] border-[rgba(192,240,70,0.25)]" : "",
@@ -315,19 +357,36 @@ function DualGraphInner({
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodeMouseEnter={(_, node) => {
-          if (node.type !== "cluster") setHoveredNodeId(node.id);
+          if (node.type === "file") bumpHover(node.id);
         }}
-        onNodeMouseLeave={() => setHoveredNodeId(null)}
+        onNodeMouseLeave={() => bumpHover(null)}
+        onNodeClick={(_, node) => {
+          if (node.type === "file" && typeof node.data?.path === "string") {
+            onSelectStable(node.data.path);
+          }
+        }}
+        onMoveStart={() => emitGraphInteract(true)}
+        onMoveEnd={() => emitGraphInteract(false)}
         nodesDraggable={false}
         nodesConnectable={false}
+        elementsSelectable={false}
+        onlyRenderVisibleElements
         minZoom={0.15}
         maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
         className="repoviz-flow bg-transparent"
-        defaultEdgeOptions={{ type: "verb" }}
-      />
+        defaultEdgeOptions={{ type: "flow" }}
+      >
+        <MiniMap
+          className="!bg-[rgba(17,19,14,0.85)] !border-[var(--border-panel)]"
+          maskColor="rgba(11,12,9,0.72)"
+          nodeColor="#c0f046"
+          pannable
+          zoomable
+        />
+      </ReactFlow>
       {computing && !layout && (
-        <div className="absolute inset-0 flex items-center justify-center text-[13px] text-[var(--text-muted)]">
+        <div className="absolute inset-0 flex items-center justify-center text-[13px] text-[var(--text-muted)] pointer-events-none">
           Computing graph layout…
         </div>
       )}

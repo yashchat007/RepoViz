@@ -95,10 +95,19 @@ function buildTree(entries: FileTreeEntry[]) {
   const folders: Record<string, string[]> = {};
   for (const { path } of entries) {
     const parts = path.split("/");
-    const file = parts.pop()!;
-    const folder = parts[0] ?? "src";
+    if (parts.length === 1) {
+      if (!folders.root) folders.root = [];
+      folders.root.push(path);
+      continue;
+    }
+    const folder = parts[0]!;
     if (!folders[folder]) folders[folder] = [];
-    folders[folder].push(`${folder}/${file}`);
+    folders[folder].push(path);
   }
-  return Object.entries(folders).map(([name, files]) => ({ name, files }));
+  return Object.entries(folders)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, files]) => ({
+      name: name === "root" ? "files" : name,
+      files: [...files].sort((a, b) => a.localeCompare(b)),
+    }));
 }

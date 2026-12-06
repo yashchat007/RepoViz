@@ -1,0 +1,53 @@
+"use client";
+
+import { useState } from "react";
+
+import type { RepoOverview } from "@shared/pipeline";
+
+export function RepoOverviewPanel({
+  overview,
+  owner,
+  repo,
+}: {
+  overview?: RepoOverview;
+  owner?: string;
+  repo?: string;
+}) {
+  const [open, setOpen] = useState(true);
+
+  if (!overview?.summary) return null;
+
+  return (
+    <div className="absolute left-4 top-14 z-10 max-w-md w-[min(100%,22rem)] pointer-events-auto">
+      <div className="repoviz-frosted rounded-2xl border border-[var(--border-panel)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 px-4 py-2.5 text-left border-b border-[var(--border-panel)] hover:bg-[rgba(255,255,255,0.03)]"
+        >
+          <span className="repoviz-section-label">
+            repo overview{owner && repo ? ` · ${owner}/${repo}` : ""}
+          </span>
+          <span className="font-mono text-[10px] text-[var(--text-muted)]">{open ? "▾" : "▸"}</span>
+        </button>
+        {open && (
+          <div className="px-4 py-3 space-y-3">
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              {overview.summary}
+            </p>
+            {overview.bullets.length > 0 && (
+              <ul className="space-y-1 font-mono text-[10px] lowercase text-[var(--text-muted)]">
+                {overview.bullets.map((b) => (
+                  <li key={b}>• {b}</li>
+                ))}
+              </ul>
+            )}
+            {overview.fromCache && (
+              <p className="font-mono text-[9px] text-[var(--accent)]">cached overview</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

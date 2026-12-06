@@ -5,6 +5,8 @@ import { useCallback, useMemo, useState } from "react";
 import type { ClassGraph } from "@shared/types";
 
 import { AnalyzeLoadingScreen } from "@/components/graph/analyze-loading-screen";
+import { RepoOverviewPanel } from "@/components/layout/repo-overview-panel";
+import { relationsForPath } from "@/lib/graph/file-relations";
 import { BottomHud } from "@/components/layout/bottom-hud";
 import { CollapsibleFileTree } from "@/components/layout/collapsible-file-tree";
 import { InspectorPanel } from "@/components/layout/inspector-panel";
@@ -56,6 +58,11 @@ export function GraphWorkspace() {
   const selectedInspector = selectedPath
     ? analysis.inspectors[selectedPath]
     : undefined;
+
+  const selectedRelations = useMemo(() => {
+    if (!selectedPath) return { outgoing: [], incoming: [] };
+    return relationsForPath(selectedPath, analysis.fileGraph);
+  }, [analysis.fileGraph, selectedPath]);
 
   const classGraph: ClassGraph =
     (selectedPath && analysis.classGraphs[selectedPath]) || {
@@ -158,6 +165,11 @@ export function GraphWorkspace() {
 
             {analysis.phase.status === "success" && analysis.fileGraph.nodes.length > 0 && (
               <>
+                <RepoOverviewPanel
+                  overview={meta?.repoOverview}
+                  owner={meta?.owner}
+                  repo={meta?.repo}
+                />
                 <DualGraphLayer
                   fileGraph={analysis.fileGraph}
                   classGraph={classGraph}
@@ -181,14 +193,22 @@ export function GraphWorkspace() {
             )}
           </main>
 
-          {selectedPath && (selectedInspector || analyzing) && (
-            <div className="hidden md:flex w-[320px] shrink-0 flex-col min-h-0 z-[6]">
+          {selectedPath && (
+            <div className="flex w-full md:w-[320px] shrink-0 flex-col min-h-0 z-[6] absolute md:relative inset-y-2 right-2 md:inset-auto md:my-0 max-md:pointer-events-auto">
               <InspectorPanel
                 path={selectedPath}
                 category={selectedInspector?.category}
-                summary={selectedInspector?.summary}
+                summary={
+                  selectedInspector?.summary ??
+                  (analyzing ? undefined : "No summary for this path.")
+                }
                 bullets={selectedInspector?.bullets}
-                connects={selectedInspector?.connects}
+                connects={
+                  selectedInspector?.connects?.length
+                    ? selectedInspector.connects
+                    : selectedRelations.outgoing
+                }
+                usedBy={selectedRelations.incoming}
                 codePreview={selectedInspector?.codePreview}
                 loading={analyzing && !selectedInspector?.summary}
                 onClose={handleCloseInspector}

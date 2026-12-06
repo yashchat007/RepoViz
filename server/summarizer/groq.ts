@@ -23,6 +23,7 @@ export type GroqSummarizerContext = {
   apiKey: string;
   /** Set when every Groq model hit daily limits. */
   groqDailyLimitHit?: boolean;
+  onUsage?: GroqUsageHook;
 };
 
 export function createGroqSummarizerContext(): GroqSummarizerContext | null {
@@ -46,7 +47,13 @@ function isJsonParseError(error: unknown): boolean {
 type OpenAiChatResponse = {
   choices?: { message?: { content?: string } }[];
   error?: { message?: string };
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
 };
+
+export type GroqUsageHook = (
+  model: string,
+  usage?: { prompt_tokens?: number; completion_tokens?: number },
+) => void;
 
 async function groqChatJson(
   ctx: GroqSummarizerContext,
@@ -110,6 +117,7 @@ async function groqChatText(
 
     if (response.ok) {
       await paceGroqAfterResponse(limits);
+      ctx.onUsage?.(model, body.usage);
       const text = body.choices?.[0]?.message?.content;
       if (!text) throw new Error("Groq returned empty response");
       return text;

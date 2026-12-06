@@ -37,9 +37,12 @@ import type {
   SummaryProviderKind,
 } from "@shared/pipeline";
 
+import { UsageTracker } from "@server/summarizer/usage-tracker";
+
 import { buildGraphFromAnalyses, buildPartialFileFromAnalysis } from "./build-graph";
 import { buildSkeletonFileGraph } from "./build-skeleton-graph";
 import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
+import { buildRepoOverview } from "./repo-overview";
 
 export type AnalyzeYield =
   | AnalyzeProgressEvent
@@ -85,13 +88,19 @@ function formatSummarizeMessage(
 export async function* analyzeRepository(
   repoUrl: string,
 ): AsyncGenerator<AnalyzeYield> {
+  const runStartedAt = Date.now();
   const timeBudget = new AnalyzeTimeBudget();
   const appConfig = getAppConfig();
   const warnings: string[] = [];
+  const usage = new UsageTracker();
+  let cacheHits = 0;
 
   yield progress("config_check", "Checking configuration…", 2);
 
   const groqCtx = createGroqSummarizerContext();
+  if (groqCtx) {
+    groqCtx.onUsage = (model, u) => usage.recordLlmCall("groq", model, u);
+  }
   const geminiConfig = getSummarizerConfig();
   const summarizerCtx = createSummarizerRunContext(groqCtx, geminiConfig);
   const summarizerLive = isLiveSummarizerAvailable(summarizerCtx);
@@ -181,6 +190,7 @@ export async function* analyzeRepository(
       };
       analyses.set(file.path, fromCache);
       queueFileReady(file.path, fromCache);
+      cacheHits += 1;
     } else {
       toSummarize.push({
         path: file.path,
@@ -340,6 +350,16 @@ export async function* analyzeRepository(
     { isMock: !summarizerLive },
   );
 
+  const repoOverview = await buildRepoOverview(
+    ref.owner,
+    ref.repo,
+    files.map((f) => f.sha),
+    analyses,
+    summarizerLive ? summarizerCtx : null,
+  );
+
+  yield progress("layout", "Finalizing layout…", 92);
+
   const result: RepoAnalysisResult = {
     type: "result",
     fileGraph,
@@ -355,6 +375,7 @@ export async function* analyzeRepository(
       summaryProvider,
       cacheEnabled: appConfig.upstash.configured,
       warnings,
+      repoOverview,
       rateLimit: rateLimit
         ? { remaining: rateLimit.remaining, limit: rateLimit.limit }
         : undefined,
@@ -366,6 +387,14 @@ export async function* analyzeRepository(
       },
     },
   };
+
+  usage.logLine({
+    filesTotal: files.length,
+    cacheHits,
+    durationMs: Date.now() - runStartedAt,
+    provider: summaryProvider === "mock" ? "mock" : summaryProvider,
+    model: summarizerCtx.lastCall?.model ?? "n/a",
+  });
 
   yield progress("done", "Analysis complete.", 100);
   yield result;

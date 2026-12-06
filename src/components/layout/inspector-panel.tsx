@@ -6,6 +6,7 @@ interface InspectorPanelProps {
   summary?: string;
   bullets?: string[];
   connects?: { label: string; detail: string }[];
+  usedBy?: { label: string; detail: string }[];
   codePreview?: string;
   loading?: boolean;
   onClose?: () => void;
@@ -17,6 +18,7 @@ export function InspectorPanel({
   summary,
   bullets = [],
   connects = [],
+  usedBy = [],
   codePreview,
   loading,
   onClose,
@@ -83,9 +85,28 @@ export function InspectorPanel({
 
             {connects.length > 0 && (
               <section>
-                <h3 className="repoviz-section-label mb-2">connects to</h3>
+                <h3 className="repoviz-section-label mb-2">imports / calls</h3>
                 <ul className="space-y-2">
                   {connects.map((c) => (
+                    <li key={c.label}>
+                      <span className="font-mono text-[12px] text-[var(--text-primary)]">
+                        {c.label}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        {" "}
+                        — {c.detail}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {usedBy.length > 0 && (
+              <section>
+                <h3 className="repoviz-section-label mb-2">used by</h3>
+                <ul className="space-y-2">
+                  {usedBy.map((c) => (
                     <li key={c.label}>
                       <span className="font-mono text-[12px] text-[var(--text-primary)]">
                         {c.label}

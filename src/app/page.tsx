@@ -34,17 +34,17 @@ export default async function HomePage() {
 
         <main className="flex-1 flex items-center justify-center p-6">
           <h1 className="sr-only">RepoViz</h1>
-          <div className="repoviz-frosted rounded-2xl max-w-lg w-full p-10 text-center space-y-5 border border-[var(--border-panel)]">
-            <p className="repoviz-mono-chip inline-flex items-center gap-1.5 mx-auto">
+          <div className="repoviz-frosted rounded-2xl max-w-2xl w-full p-12 sm:p-14 text-center space-y-6 border border-[var(--border-panel)] scale-100 sm:scale-[1.02] lg:scale-[1.08] origin-center">
+            <p className="repoviz-mono-chip inline-flex items-center gap-1.5 mx-auto text-[12px]">
               <span className="repoviz-status-dot" aria-hidden />
               open beta · all systems normal
             </p>
-            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] leading-snug">
+            <h2 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-semibold tracking-tight text-[var(--text-primary)] leading-snug">
               See any repo{" "}
               <span className="font-serif-display text-[1.12em]">flow</span> in plain
               english
             </h2>
-            <p className="text-[var(--text-secondary)] text-[15px] leading-relaxed">
+            <p className="text-[var(--text-secondary)] text-[17px] sm:text-lg leading-relaxed max-w-xl mx-auto">
               Per-file summaries, verb-labeled edges, and a class layer — beginner-friendly
               from day one.
             </p>
