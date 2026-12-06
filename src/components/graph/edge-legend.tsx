@@ -10,7 +10,7 @@ const ITEMS = [
 export function EdgeLegend() {
   return (
     <div
-      className="repoviz-frosted pointer-events-none absolute left-4 bottom-4 z-10 flex flex-wrap gap-2 rounded-xl border border-[var(--border-panel)] px-3 py-2 max-w-[min(100%,20rem)]"
+      className="repoviz-frosted pointer-events-none absolute right-4 bottom-4 z-10 flex flex-wrap gap-2 rounded-xl border border-[var(--border-panel)] px-3 py-2 max-w-[min(100%,20rem)]"
       aria-label="Edge legend"
     >
       {ITEMS.map((item) => (

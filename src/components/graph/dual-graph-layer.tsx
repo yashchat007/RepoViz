@@ -336,7 +336,7 @@ function DualGraphInner({
       void fitBounds(
         { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
         {
-          padding: 0.1,
+          padding: 0.14,
           duration: reducedMotion ? 0 : 280,
         },
       );
