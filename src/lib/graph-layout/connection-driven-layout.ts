@@ -7,6 +7,11 @@ import {
 } from "@/lib/graph/cluster-edge-display";
 
 import {
+  blendContextWithImportWeights,
+  metaMapFromNodes,
+  pairsWithContextConnectivity,
+} from "./cluster-context-signals";
+import {
   crossClusterWeights,
   detectImportCommunities,
   packClustersOnGrid,
@@ -292,8 +297,11 @@ export function layoutFileGraphConnectionDriven(
 ): FileLayoutResult {
   const nodeIds = nodeList.map((n) => n.id);
   const pairs = layoutEdgesForClustering(graph.edges);
-  const weighted = pairsToWeightedEdges(pairs);
-  const components = connectedComponents(nodeIds, pairs);
+  const meta = metaMapFromNodes(nodeList);
+  const importWeighted = pairsToWeightedEdges(pairs);
+  const blendedAll = blendContextWithImportWeights(importWeighted, nodeIds, meta);
+  const componentPairs = pairsWithContextConnectivity(nodeIds, pairs, meta);
+  const components = connectedComponents(nodeIds, componentPairs);
 
   const nodeClusterKey = new Map<string, string>();
   const hubByCluster = new Map<string, string>();
@@ -308,7 +316,11 @@ export function layoutFileGraphConnectionDriven(
   let clusterIndex = 0;
   for (let ci = 0; ci < components.length; ci++) {
     const cc = components[ci]!;
-    const subgroups = detectImportCommunities(cc, weighted);
+    const memberSet = new Set(cc);
+    const ccWeighted = blendedAll.filter(
+      (e) => memberSet.has(e.source) && memberSet.has(e.target),
+    );
+    const subgroups = detectImportCommunities(cc, ccWeighted);
     for (const members of subgroups) {
       const clusterKey = `island-${clusterIndex++}-${members[0]}`;
       const hub = hubForComponent(members, pairs);
@@ -331,7 +343,7 @@ export function layoutFileGraphConnectionDriven(
     clusterSize.set(k, (clusterSize.get(k) ?? 0) + 1);
   }
 
-  const affinities = crossClusterWeights(clusterKeys, nodeClusterKey, weighted);
+  const affinities = crossClusterWeights(clusterKeys, nodeClusterKey, blendedAll);
   const grid = packClustersOnGrid(clusterKeys, affinities, clusterSize);
   const positions = packClustersWithAffinity(laidOut, grid);
 
