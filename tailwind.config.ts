@@ -14,6 +14,7 @@ export default {
         canvas: "var(--bg-canvas)",
         panel: "var(--bg-panel)",
         "text-muted": "var(--text-muted)",
+        lime: "var(--accent)",
         peach: "var(--accent)",
       },
       borderRadius: {

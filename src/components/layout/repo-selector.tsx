@@ -15,7 +15,7 @@ export function RepoSelector({
 }: RepoSelectorProps) {
   return (
     <form
-      className="repoviz-repo-field flex w-full min-w-[18rem] max-w-md items-center gap-2 rounded-full border border-[var(--border-panel)] bg-white/80 px-3 py-1.5 shadow-sm"
+      className="repoviz-repo-field flex w-full min-w-[18rem] max-w-md items-center gap-2 rounded-full border border-[var(--border-panel)] bg-[rgba(20,22,15,0.65)] px-3 py-1.5 backdrop-blur-md"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit?.();
@@ -48,12 +48,12 @@ export function RepoSelector({
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         className="flex-1 min-w-0 bg-transparent border-0 outline-none ring-0 font-mono text-[12px] tracking-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-60"
-        placeholder="github.com/owner/repo or owner/repo"
+        placeholder="owner/repo or github.com/owner/repo"
       />
       <button
         type="submit"
         disabled={disabled || !value.trim()}
-        className="shrink-0 text-[11px] font-medium rounded-full border border-[var(--border-panel)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[var(--text-secondary)] hover:bg-white disabled:opacity-50"
+        className="repoviz-lime-button shrink-0 text-[11px] px-3.5 py-1 disabled:opacity-50"
       >
         Analyze
       </button>

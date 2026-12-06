@@ -30,12 +30,12 @@ export function GraphErrorState({
 
   return (
     <div
-      className="flex flex-col items-center justify-center gap-4 px-6 py-20 flex-1"
+      className="flex flex-col items-center justify-center gap-4 px-6 py-20 flex-1 relative z-[3]"
       role="alert"
       aria-live="polite"
     >
-      <div className="repoviz-frosted rounded-panel p-8 max-w-lg w-full text-center">
-        <p className="text-[11px] font-mono uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="repoviz-frosted rounded-2xl p-8 max-w-lg w-full text-center border border-[var(--border-panel)]">
+        <p className="font-mono text-[11px] lowercase tracking-wide text-[var(--text-muted)]">
           {copy.code}
         </p>
         <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{copy.title}</h2>
@@ -46,7 +46,7 @@ export function GraphErrorState({
           <p className="text-xs text-[var(--text-muted)] mt-3 text-left">{copy.hint}</p>
         ) : null}
         {copy.detail ? (
-          <pre className="mt-4 text-left text-[11px] font-mono text-[var(--text-secondary)] bg-white/50 rounded-lg border border-[var(--border-panel)] p-3 break-all whitespace-pre-wrap max-h-40 overflow-auto">
+          <pre className="mt-4 text-left text-[11px] font-mono text-[var(--text-secondary)] bg-[rgba(7,8,6,0.6)] rounded-xl border border-[var(--border-panel)] p-3 break-all whitespace-pre-wrap max-h-40 overflow-auto">
             {copy.detail}
           </pre>
         ) : null}
@@ -55,7 +55,7 @@ export function GraphErrorState({
             <button
               type="button"
               onClick={onRetry}
-              className="text-sm rounded-lg border border-[var(--panel-border)] px-3 py-1.5 hover:bg-white/40"
+              className="repoviz-lime-button text-sm px-4 py-1.5"
             >
               {retryLabel}
             </button>
@@ -64,9 +64,9 @@ export function GraphErrorState({
             <button
               type="button"
               onClick={onDismiss}
-              className="text-sm rounded-lg border border-[var(--panel-border)] px-3 py-1.5 hover:bg-white/40"
+              className="repoviz-mono-chip text-[11px] px-3 py-1.5"
             >
-              Dismiss
+              dismiss
             </button>
           )}
         </div>

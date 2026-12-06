@@ -17,8 +17,11 @@ export function FileTree({ entries, selectedPath, onSelect }: FileTreeProps) {
   const [open, setOpen] = useState<Record<string, boolean>>({ src: true, api: true });
 
   return (
-    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 ml-3 mr-0">
-      <nav className="flex-1 overflow-y-auto py-3 px-2 text-sm" aria-label="Repository files">
+    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 ml-3 mr-0 rounded-2xl">
+      <div className="px-3 py-2 border-b border-[var(--border-panel)]">
+        <p className="repoviz-section-label">files</p>
+      </div>
+      <nav className="flex-1 overflow-y-auto py-2 px-2 text-sm" aria-label="Repository files">
         {tree.map((folder) => (
           <FolderBranch
             key={folder.name}
@@ -54,13 +57,13 @@ function FolderBranch({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-white/40 rounded-md"
+        className="w-full flex items-center gap-1.5 px-2 py-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.04)] rounded-lg"
       >
         <span className="text-[10px] text-[var(--text-muted)]">{isOpen ? "▾" : "▸"}</span>
-        <span className="font-mono">{folder.name}/</span>
+        <span className="font-mono lowercase">{folder.name}/</span>
       </button>
       {isOpen && (
-        <ul className="ml-4 space-y-0.5">
+        <ul className="ml-3 space-y-0.5">
           {folder.files.map((path) => {
             const name = path.split("/").pop() ?? path;
             const selected = selectedPath === path;
@@ -70,19 +73,14 @@ function FolderBranch({
                   type="button"
                   onClick={() => onSelect(path)}
                   className={[
-                    "w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 font-mono text-[12px]",
+                    "w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 font-mono text-[12px]",
                     selected
-                      ? "bg-[var(--file-fill)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-white/55",
+                      ? "bg-[rgba(192,240,70,0.1)] text-[var(--text-primary)] border border-[rgba(192,240,70,0.2)]"
+                      : "text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.04)]",
                   ].join(" ")}
                 >
                   <span className="truncate">{name}</span>
-                  {selected && (
-                    <span
-                      className="size-1.5 rounded-full shrink-0 bg-[var(--edge)]"
-                      aria-hidden
-                    />
-                  )}
+                  {selected && <span className="repoviz-status-dot" aria-hidden />}
                 </button>
               </li>
             );

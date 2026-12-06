@@ -7,20 +7,15 @@ interface LogoProps {
 
 export function Logo({ href = "/", className = "" }: LogoProps) {
   const mark = (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <span
-        className="size-7 rounded-lg shrink-0 flex items-center justify-center"
+        className="size-7 rounded-md shrink-0 flex items-center justify-center"
         style={{ backgroundColor: "var(--accent)" }}
         aria-hidden
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path
-            d="M2 10V4l5-2 5 2v6l-5 2-5-2z"
-            stroke="#1a1814"
-            strokeWidth="1.2"
-            fill="none"
-          />
-        </svg>
+        <span className="font-mono text-[11px] font-bold leading-none text-[var(--accent-on)] tracking-tighter">
+          &gt;&gt;
+        </span>
       </span>
       <span className="font-semibold text-[15px] tracking-tight text-[var(--text-primary)]">
         RepoViz
@@ -32,7 +27,7 @@ export function Logo({ href = "/", className = "" }: LogoProps) {
     return (
       <Link
         href={href}
-        className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 rounded"
+        className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 rounded"
       >
         {mark}
       </Link>

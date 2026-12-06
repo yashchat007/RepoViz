@@ -4,8 +4,8 @@ import type { ClassGraph, FileGraph } from "@shared/types";
 
 import { flowRoleLayer, folderClusterKey, inferFileFlowRole } from "./file-role";
 
-export const FILE_NODE_WIDTH = 176;
-export const FILE_NODE_HEIGHT = 72;
+export const FILE_NODE_WIDTH = 188;
+export const FILE_NODE_HEIGHT = 68;
 export const CLASS_NODE_WIDTH = 200;
 export const CLASS_NODE_HEIGHT = 64;
 

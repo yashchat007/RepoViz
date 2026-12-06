@@ -48,18 +48,18 @@ function edgePaint(
   target: string,
   focusNodeId: string | null,
   showAllEdges: boolean,
-): { opacity: number; showLabel: boolean } {
+): { opacity: number; showLabel: boolean; bright: boolean } {
   if (showAllEdges) {
-    return { opacity: 1, showLabel: true };
+    return { opacity: 0.55, showLabel: true, bright: false };
   }
   if (!focusNodeId) {
-    return { opacity: 0, showLabel: false };
+    return { opacity: 0, showLabel: false, bright: false };
   }
   const incident = source === focusNodeId || target === focusNodeId;
   if (incident) {
-    return { opacity: 1, showLabel: true };
+    return { opacity: 1, showLabel: true, bright: true };
   }
-  return { opacity: FADED_EDGE_OPACITY, showLabel: false };
+  return { opacity: FADED_EDGE_OPACITY, showLabel: false, bright: false };
 }
 
 function DualGraphInner({
@@ -106,6 +106,7 @@ function DualGraphInner({
           metrics: n.metrics ?? n.summary.slice(0, 40),
           selected: selectedPath === n.path,
           dimmed: hasSelection && selectedPath !== n.path,
+          focused: focusNodeId === n.id,
           onSelect: onSelectFile,
         },
         zIndex: 1,
@@ -131,6 +132,7 @@ function DualGraphInner({
     layout,
     onSelectFile,
     selectedPath,
+    focusNodeId,
   ]);
 
   const edges: Edge[] = useMemo(() => {
@@ -146,7 +148,7 @@ function DualGraphInner({
         label: e.verb,
         markerEnd: FLOW_MARKER,
         style: { opacity: paint.opacity },
-        data: { showLabel: paint.showLabel },
+        data: { showLabel: paint.showLabel, bright: paint.bright },
       };
     });
 
@@ -164,7 +166,7 @@ function DualGraphInner({
         label: e.label,
         markerEnd: FLOW_MARKER,
         style: { opacity: paint.opacity },
-        data: { showLabel: paint.showLabel },
+        data: { showLabel: paint.showLabel, bright: paint.bright },
       };
     });
 
@@ -210,9 +212,9 @@ function DualGraphInner({
   return (
     <div className="relative flex-1 min-h-0">
       <div className="absolute left-4 top-3 z-10 flex items-center gap-2">
-        <p className="repoviz-section-label">File flow</p>
-        <span className="text-[10px] text-[var(--text-muted)]">
-          entry → UI → hooks → client → API → data
+        <p className="repoviz-section-label">file flow</p>
+        <span className="font-mono text-[10px] lowercase text-[var(--text-muted)]">
+          entry → ui → hooks → client → api → data
         </span>
       </div>
       {hasSelection && classGraph.nodes.length > 0 && (
@@ -233,8 +235,8 @@ function DualGraphInner({
           className={[
             "repoviz-frosted h-7 rounded-full border border-[var(--border-panel)] px-2.5 text-[10px]",
             showAllEdges
-              ? "bg-white/90 text-[var(--text-primary)]"
-              : "text-[var(--text-muted)] hover:bg-white/60",
+              ? "text-[var(--accent)] border-[rgba(192,240,70,0.25)]"
+              : "text-[var(--text-muted)] hover:border-[rgba(255,255,255,0.12)]",
           ].join(" ")}
         >
           {showAllEdges ? "Edges: all" : "Edges: focus"}

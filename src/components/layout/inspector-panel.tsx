@@ -23,7 +23,7 @@ export function InspectorPanel({
 }: InspectorPanelProps) {
   if (!path) {
     return (
-      <aside className="repoviz-frosted flex flex-col h-full m-2 mr-3 ml-0">
+      <aside className="repoviz-frosted flex flex-col h-full m-2 mr-3 ml-0 rounded-2xl">
         <div className="flex-1 flex items-center justify-center p-6 text-[13px] text-[var(--text-muted)] text-center">
           Select a file node to inspect summaries and connections.
         </div>
@@ -34,24 +34,16 @@ export function InspectorPanel({
   const filename = path.split("/").pop() ?? path;
 
   return (
-    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 mr-3 ml-0">
+    <aside className="repoviz-frosted flex flex-col h-full overflow-hidden m-2 mr-3 ml-0 rounded-2xl">
       <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-[var(--border-panel)]">
         <div>
-          <div className="flex items-center gap-2">
-            <span
-              className="size-2 rounded-full shrink-0 bg-[var(--edge)]"
-              aria-hidden
-            />
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="repoviz-status-dot" aria-hidden />
             <h2 className="font-medium text-[15px] text-[var(--text-primary)]">{filename}</h2>
+            {loading && <span className="repoviz-mono-chip text-[9px]">running</span>}
             {category && (
-              <span
-                className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded"
-                style={{
-                  background: "var(--file-pill-bg)",
-                  color: "var(--file-pill-text)",
-                }}
-              >
-                {category}
+              <span className="font-mono text-[9px] lowercase text-[var(--accent)] px-1.5">
+                {category.toLowerCase()}
               </span>
             )}
           </div>
@@ -60,7 +52,7 @@ export function InspectorPanel({
           <button
             type="button"
             onClick={onClose}
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 text-lg leading-none"
             aria-label="Close inspector"
           >
             ×
@@ -70,17 +62,17 @@ export function InspectorPanel({
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-5 text-[13px]">
         {loading ? (
-          <p className="text-[var(--text-muted)] text-xs">Loading…</p>
+          <p className="font-mono text-[11px] lowercase text-[var(--text-muted)]">loading…</p>
         ) : (
           <>
             <section>
-              <h3 className="repoviz-section-label mb-2">Plain English summary</h3>
+              <h3 className="repoviz-section-label mb-2">plain english summary</h3>
               <p className="leading-relaxed text-[var(--text-secondary)]">{summary}</p>
             </section>
 
             {bullets.length > 0 && (
               <section>
-                <h3 className="repoviz-section-label mb-2">What it does</h3>
+                <h3 className="repoviz-section-label mb-2">what it does</h3>
                 <ul className="list-disc pl-4 space-y-1 text-[var(--text-secondary)]">
                   {bullets.map((b) => (
                     <li key={b}>{b}</li>
@@ -91,14 +83,17 @@ export function InspectorPanel({
 
             {connects.length > 0 && (
               <section>
-                <h3 className="repoviz-section-label mb-2">Connects to</h3>
+                <h3 className="repoviz-section-label mb-2">connects to</h3>
                 <ul className="space-y-2">
                   {connects.map((c) => (
                     <li key={c.label}>
                       <span className="font-mono text-[12px] text-[var(--text-primary)]">
                         {c.label}
                       </span>
-                      <span className="text-[var(--text-muted)]"> — {c.detail}</span>
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        {" "}
+                        — {c.detail}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -107,8 +102,8 @@ export function InspectorPanel({
 
             {codePreview && (
               <section>
-                <h3 className="repoviz-section-label mb-2">Code preview</h3>
-                <pre className="font-mono text-[11px] leading-relaxed rounded-lg border border-[var(--border-panel)] bg-white/80 p-3 overflow-x-auto text-[var(--text-secondary)]">
+                <h3 className="repoviz-section-label mb-2">code preview</h3>
+                <pre className="font-mono text-[11px] leading-relaxed rounded-xl border border-[var(--border-panel)] bg-[rgba(7,8,6,0.6)] p-3 overflow-x-auto text-[var(--text-secondary)]">
                   {codePreview}
                 </pre>
               </section>

@@ -11,6 +11,7 @@ import { InspectorPanel } from "@/components/layout/inspector-panel";
 import { NoticesChip } from "@/components/layout/notices-chip";
 import { RepoSelector } from "@/components/layout/repo-selector";
 import { TopBarActions } from "@/components/layout/top-bar-actions";
+import { AmbientRibbons } from "@/components/ui/ambient-ribbons";
 import { Logo } from "@/components/ui/logo";
 import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
 import { collectWorkspaceNotices } from "@/lib/workspace-notices";
@@ -178,8 +179,9 @@ export function GraphWorkspace() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {children}
+    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] relative">
+      <AmbientRibbons />
+      <div className="relative z-[1] flex flex-col min-h-screen">{children}</div>
     </div>
   );
 }

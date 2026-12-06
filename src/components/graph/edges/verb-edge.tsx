@@ -4,11 +4,12 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   type EdgeProps,
-  getSmoothStepPath,
+  getBezierPath,
 } from "@xyflow/react";
 
 type VerbEdgeData = {
   showLabel?: boolean;
+  bright?: boolean;
 };
 
 export function VerbEdge({
@@ -24,20 +25,21 @@ export function VerbEdge({
   style,
   data,
 }: EdgeProps) {
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
+  const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
     sourcePosition,
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 12,
   });
 
   const edgeData = data as VerbEdgeData | undefined;
   const opacityRaw = style?.opacity;
   const opacity =
     typeof opacityRaw === "number" ? opacityRaw : opacityRaw != null ? Number(opacityRaw) || 1 : 1;
+  const bright = Boolean(edgeData?.bright);
+  const stroke = bright ? "var(--edge-bright)" : "var(--edge-stroke)";
   const showLabel = edgeData?.showLabel !== false && opacity > 0.35;
 
   return (
@@ -47,8 +49,8 @@ export function VerbEdge({
         path={edgePath}
         markerEnd={markerEnd}
         style={{
-          stroke: "var(--edge-stroke)",
-          strokeWidth: 1.5,
+          stroke,
+          strokeWidth: bright ? 2 : 1.5,
           ...style,
         }}
       />
@@ -61,9 +63,9 @@ export function VerbEdge({
               pointerEvents: "all",
               opacity,
             }}
-            className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-panel)] text-[var(--text-muted)]"
+            className="repoviz-mono-chip py-0.5 px-2 text-[9px]"
           >
-            {label}
+            {String(label)}
           </div>
         </EdgeLabelRenderer>
       )}

@@ -56,7 +56,7 @@ export function CollapsibleFileTree({
           onClick={toggle}
           aria-label="Show file tree"
           title="Show file tree"
-          className="repoviz-frosted h-8 w-8 rounded-full border border-[var(--border-panel)] text-[11px] text-[var(--text-secondary)] hover:bg-white/60"
+          className="repoviz-frosted h-8 w-8 rounded-full border border-[var(--border-panel)] text-[11px] text-[var(--text-secondary)] hover:bg-[rgba(255,255,255,0.06)]"
         >
           ▸
         </button>
@@ -71,7 +71,7 @@ export function CollapsibleFileTree({
         onClick={toggle}
         aria-label="Hide file tree"
         title="Hide file tree"
-        className="absolute right-1 top-3 z-10 h-6 w-6 rounded-full border border-[var(--border-panel)] bg-white/80 text-[10px] text-[var(--text-muted)] hover:bg-white"
+        className="absolute right-1 top-3 z-10 h-6 w-6 rounded-full border border-[var(--border-panel)] bg-[rgba(17,19,14,0.8)] text-[10px] text-[var(--text-muted)] hover:bg-[rgba(255,255,255,0.06)]"
       >
         ◂
       </button>

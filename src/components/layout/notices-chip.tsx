@@ -31,20 +31,19 @@ export function NoticesChip({ notices }: NoticesChipProps) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="repoviz-frosted h-7 shrink-0 rounded-full border border-[var(--border-panel)] px-2.5 text-[11px] text-[var(--text-secondary)] hover:bg-white/60"
+        className="repoviz-mono-chip h-7 inline-flex items-center gap-1.5 shrink-0 text-[11px] text-[var(--text-secondary)] hover:border-[rgba(255,255,255,0.12)]"
       >
-        ⚠ {notices.length} {notices.length === 1 ? "notice" : "notices"}
+        <span className="repoviz-status-dot" aria-hidden />
+        {notices.length} {notices.length === 1 ? "notice" : "notices"}
       </button>
       {open && (
         <div
           id={panelId}
           role="dialog"
           aria-label="Configuration notices"
-          className="absolute right-0 top-[calc(100%+0.35rem)] z-50 w-[min(20rem,80vw)] repoviz-frosted rounded-panel border border-[var(--border-panel)] p-3 shadow-lg"
+          className="absolute right-0 top-[calc(100%+0.35rem)] z-50 w-[min(20rem,80vw)] repoviz-frosted rounded-2xl border border-[var(--border-panel)] p-3"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] mb-2">
-            Notices
-          </p>
+          <p className="repoviz-section-label mb-2">notices</p>
           <ul className="space-y-2 text-[12px] text-[var(--text-secondary)] max-h-56 overflow-y-auto">
             {notices.map((n) => (
               <li key={n} className="leading-snug">

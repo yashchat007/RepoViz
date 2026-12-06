@@ -3,30 +3,40 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { memo } from "react";
 
+import { inferFileFlowRole } from "@/lib/graph-layout/file-role";
+
 export type FileNodeData = {
   path: string;
   category?: string;
   metrics?: string;
   selected?: boolean;
   dimmed?: boolean;
+  focused?: boolean;
   onSelect?: (path: string) => void;
 };
+
+function roleSubtitle(path: string, category?: string): string {
+  const role = inferFileFlowRole(path, category);
+  const parent = path.split("/").slice(-2, -1)[0];
+  return (parent ?? role).toLowerCase();
+}
 
 function FileNodeComponent({ data }: NodeProps) {
   const d = data as FileNodeData;
   const filename = d.path.split("/").pop() ?? d.path;
   const selected = Boolean(d.selected);
+  const highlighted = selected || d.focused;
 
   return (
     <div
       className="relative transition-opacity duration-200"
-      style={{ opacity: d.dimmed ? 0.4 : 1 }}
+      style={{ opacity: d.dimmed ? 0.38 : 1 }}
     >
-      {selected && (
+      {highlighted && (
         <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[120px] h-[120px] rounded-full pointer-events-none"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[140px] h-[100px] rounded-2xl pointer-events-none"
           style={{
-            background: `radial-gradient(circle, var(--accent-glow) 0%, transparent 70%)`,
+            background: `radial-gradient(ellipse, var(--accent-glow) 0%, transparent 72%)`,
           }}
           aria-hidden
         />
@@ -35,45 +45,30 @@ function FileNodeComponent({ data }: NodeProps) {
         type="button"
         onClick={() => d.onSelect?.(d.path)}
         className={[
-          "repoviz-node relative w-[176px] text-left rounded-[10px] px-3 py-2.5 transition-all",
+          "repoviz-node relative w-[188px] text-left rounded-[14px] px-3.5 py-2.5 transition-all",
           "bg-[var(--file-fill)]",
-          selected
-            ? "border-2 border-[var(--accent)]"
-            : "border border-[var(--file-border)] hover:border-[#c9bdd9]",
+          highlighted
+            ? "border border-[var(--accent)] shadow-[0_0_24px_rgba(192,240,70,0.2)]"
+            : "border border-[var(--file-border)] hover:border-[rgba(255,255,255,0.16)]",
         ].join(" ")}
       >
         <Handle
           type="target"
           position={Position.Left}
           id="left"
-          className="!opacity-0 !w-1 !h-1"
+          className="!left-[-5px] !w-2.5 !h-2.5 !opacity-100 !bg-[var(--bg-deep)] !border !border-[rgba(255,255,255,0.2)] !rounded-full"
         />
-        <div className="flex items-start justify-between gap-2">
-          <p className="font-medium text-[13px] tracking-tight text-[var(--text-primary)] truncate">
-            {filename}
-          </p>
-          {d.category && (
-            <span
-              className="shrink-0 text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded"
-              style={{
-                background: "var(--file-pill-bg)",
-                color: "var(--file-pill-text)",
-              }}
-            >
-              {d.category}
-            </span>
-          )}
-        </div>
-        {d.metrics && (
-          <p className="font-mono text-[10px] text-[var(--text-muted)] mt-1.5 tabular-nums">
-            {d.metrics}
-          </p>
-        )}
+        <p className="font-medium text-[13px] tracking-tight text-[var(--text-primary)] truncate">
+          {filename}
+        </p>
+        <p className="font-mono text-[10px] text-[var(--text-muted)] mt-1 lowercase truncate">
+          {roleSubtitle(d.path, d.category)}
+        </p>
         <Handle
           type="source"
           position={Position.Right}
           id="right"
-          className="!opacity-0 !w-1 !h-1"
+          className="!right-[-5px] !w-2.5 !h-2.5 !opacity-100 !bg-[var(--bg-deep)] !border !border-[rgba(255,255,255,0.2)] !rounded-full"
         />
       </button>
     </div>

@@ -11,8 +11,8 @@ function ClusterNodeComponent({ data }: NodeProps) {
   const d = data as ClusterNodeData;
 
   return (
-    <div className="w-full h-full rounded-xl border border-dashed border-[var(--border-panel)] bg-white/25 pointer-events-none">
-      <span className="absolute left-3 top-2 repoviz-section-label text-[9px] text-[var(--text-muted)]">
+    <div className="w-full h-full rounded-2xl border border-[rgba(255,255,255,0.04)] bg-[rgba(17,19,14,0.35)] pointer-events-none">
+      <span className="absolute left-3 top-2 font-mono text-[9px] lowercase text-[var(--text-muted)]">
         {d.label}
       </span>
     </div>
