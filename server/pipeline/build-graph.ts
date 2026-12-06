@@ -101,3 +101,53 @@ export function buildGraphFromAnalyses(
     inspectors,
   };
 }
+
+export function buildPartialFileFromAnalysis(
+  file: RepoFileBlob,
+  analysis: GeminiFileAnalysis,
+  options: { isMock: boolean },
+): {
+  node: FileGraphNode;
+  inspector: FileInspectorData;
+  edges: FileGraphEdge[];
+} {
+  const importCount = analysis.connections.filter((c) => c.verb === "imports").length;
+
+  const node: FileGraphNode = {
+    id: file.path,
+    path: file.path,
+    summary: analysis.summary,
+    category: analysis.category,
+    metrics: `${importCount} imports · ${file.lineCount} lines`,
+  };
+
+  const inspector: FileInspectorData = {
+    path: file.path,
+    summary: analysis.summary,
+    bullets: analysis.bullets,
+    connects: analysis.connections.map((c) => ({
+      label: c.targetPath,
+      detail: c.verb,
+    })),
+    codePreview: file.content.split("\n").slice(0, 24).join("\n"),
+    category: analysis.category,
+    metrics: `${importCount} imports · ${file.lineCount} lines`,
+    isMock: options.isMock,
+    contentSha: file.sha,
+  };
+
+  const edges: FileGraphEdge[] = [];
+  const edgeKeys = new Set<string>();
+  const addEdge = (source: string, target: string, verb: string) => {
+    const key = `${source}->${target}:${verb}`;
+    if (edgeKeys.has(key)) return;
+    edgeKeys.add(key);
+    edges.push({ id: key, source, target, verb });
+  };
+
+  for (const conn of analysis.connections) {
+    addEdge(file.path, conn.targetPath, conn.verb);
+  }
+
+  return { node, inspector, edges };
+}

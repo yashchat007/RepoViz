@@ -28,16 +28,24 @@ import {
   summarizeTokenBatchStats,
 } from "@server/summarizer/token-estimate";
 import type { SourceFileInput } from "@server/summarizer/types";
+import type { RepoFileBlob } from "@server/github/ingest";
 import type {
+  AnalyzeFileIndexEvent,
+  AnalyzeFileReadyEvent,
   AnalyzeProgressEvent,
   RepoAnalysisResult,
   SummaryProviderKind,
 } from "@shared/pipeline";
 
-import { buildGraphFromAnalyses } from "./build-graph";
+import { buildGraphFromAnalyses, buildPartialFileFromAnalysis } from "./build-graph";
+import { buildSkeletonFileGraph } from "./build-skeleton-graph";
 import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
 
-export type AnalyzeYield = AnalyzeProgressEvent | RepoAnalysisResult;
+export type AnalyzeYield =
+  | AnalyzeProgressEvent
+  | AnalyzeFileIndexEvent
+  | AnalyzeFileReadyEvent
+  | RepoAnalysisResult;
 
 /** Parallel summary batches (keep ≤5 to avoid rate spikes). */
 const SUMMARY_BATCH_CONCURRENCY = 4;
@@ -127,25 +135,52 @@ export async function* analyzeRepository(
     28,
   );
 
+  const filesByPath = new Map<string, RepoFileBlob>(
+    files.map((f) => [f.path, f] as const),
+  );
   const analyses = new Map<string, GeminiFileAnalysis>();
   const allPaths = files.map((f) => f.path);
+  const streamEvents: AnalyzeYield[] = [];
+
+  yield {
+    type: "file_index",
+    treePaths: allPaths,
+    fileGraph: buildSkeletonFileGraph(files),
+  };
 
   yield progress("cache_lookup", "Looking up cached summaries…", 34);
 
   const toSummarize: SourceFileInput[] = [];
   const preparedByPath = new Map<string, PreparedFileForSummary>();
 
+  const queueFileReady = (path: string, analysis: GeminiFileAnalysis) => {
+    const blob = filesByPath.get(path);
+    if (!blob) return;
+    const partial = buildPartialFileFromAnalysis(blob, analysis, {
+      isMock: !summarizerLive,
+    });
+    streamEvents.push({
+      type: "file_ready",
+      path,
+      node: partial.node,
+      inspector: partial.inspector,
+      newEdges: partial.edges,
+    });
+  };
+
   for (const file of files) {
     const cached = await getCachedAnalysis(file.sha);
     if (cached) {
-      analyses.set(file.path, {
+      const fromCache: GeminiFileAnalysis = {
         path: file.path,
         summary: cached.summary,
         bullets: cached.bullets,
         category: cached.category ?? "CODE",
         connections: cached.connections,
         classes: cached.classes,
-      });
+      };
+      analyses.set(file.path, fromCache);
+      queueFileReady(file.path, fromCache);
     } else {
       toSummarize.push({
         path: file.path,
@@ -158,6 +193,10 @@ export async function* analyzeRepository(
         contentSha: file.sha,
       }));
     }
+  }
+
+  while (streamEvents.length > 0) {
+    yield streamEvents.shift()!;
   }
 
   const estimatePayloadTokens = (file: SourceFileInput) => {
@@ -212,6 +251,7 @@ export async function* analyzeRepository(
             allPaths,
             analyses,
             "time_budget",
+            queueFileReady,
           );
         }
         launchIndex += 1;
@@ -229,6 +269,7 @@ export async function* analyzeRepository(
         analyses,
         preparedByPath,
         warnings,
+        queueFileReady,
       }).then(() => ({ batchIndex }));
       active.push(task);
       task.finally(() => removeFromActive(task));
@@ -255,6 +296,9 @@ export async function* analyzeRepository(
       }
 
       const { batchIndex: finishedIndex } = await Promise.race(active);
+      while (streamEvents.length > 0) {
+        yield streamEvents.shift()!;
+      }
       completedCount += 1;
       if (summarizerCtx.lastCall) {
         summaryProvider = summarizerCtx.lastCall.provider;
@@ -333,6 +377,7 @@ function applyPlaceholdersForBatch(
   allPaths: string[],
   analyses: Map<string, GeminiFileAnalysis>,
   reason: MockSummaryReason,
+  queueFileReady: (path: string, analysis: GeminiFileAnalysis) => void,
 ) {
   for (const input of batch) {
     const p = preparedByPath.get(input.path);
@@ -345,6 +390,7 @@ function applyPlaceholdersForBatch(
       reason,
     );
     analyses.set(input.path, mock);
+    queueFileReady(input.path, mock);
   }
 }
 
@@ -357,6 +403,7 @@ async function summarizeOneBatch({
   analyses,
   preparedByPath,
   warnings,
+  queueFileReady,
 }: {
   batch: SourceFileInput[];
   batchIndex: number;
@@ -366,6 +413,7 @@ async function summarizeOneBatch({
   analyses: Map<string, GeminiFileAnalysis>;
   preparedByPath: Map<string, PreparedFileForSummary>;
   warnings: string[];
+  queueFileReady: (path: string, analysis: GeminiFileAnalysis) => void;
 }): Promise<void> {
   const prepared = batch.map(
     (f) => preparedByPath.get(f.path) ?? prepareFileForSummary(f),
@@ -422,6 +470,7 @@ async function summarizeOneBatch({
         );
         analyses.set(r.path, analysis);
         await persistCache(r.path, r.contentSha, analysis);
+        queueFileReady(r.path, analysis);
       }
     } catch (e) {
       console.error("[repoviz] Summary batch failed", { batchIndex, error: e });
@@ -447,6 +496,7 @@ async function summarizeOneBatch({
         );
         await enrichWithParser(mock, p.input.content);
         analyses.set(p.input.path, mock);
+        queueFileReady(p.input.path, mock);
       }
     }
     return;
@@ -462,6 +512,7 @@ async function summarizeOneBatch({
     );
     await enrichWithParser(mock, p.input.content);
     analyses.set(p.input.path, mock);
+    queueFileReady(p.input.path, mock);
   }
 }
 

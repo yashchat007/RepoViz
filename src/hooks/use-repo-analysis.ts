@@ -1,23 +1,36 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type {
   AnalyzeApiError,
+  AnalyzeFileIndexEvent,
+  AnalyzeFileReadyEvent,
   AnalyzeProgressEvent,
+  AnalyzeStreamEvent,
   FileInspectorData,
   RepoAnalysisResult,
 } from "@shared/pipeline";
-import type { ClassGraph, FileGraph } from "@shared/types";
+import type { ClassGraph, FileGraph, FileGraphEdge } from "@shared/types";
 
 import { ensureNonEmptyMessage } from "@/lib/analyze-client-errors";
 
 export const DEFAULT_REPO_URL = "https://github.com/yashchat007/graphite";
 
+export interface LoadingMeta {
+  startedAt: number;
+  lastEventAt: number;
+  readyPaths: Set<string>;
+  currentFileLabel: string | null;
+  partialNotice: string | null;
+  layoutActive: boolean;
+  finishing: boolean;
+}
+
 export type AnalysisPhase =
   | { status: "idle" }
-  | { status: "loading"; progress: AnalyzeProgressEvent | null }
+  | { status: "loading"; progress: AnalyzeProgressEvent | null; meta: LoadingMeta }
   | { status: "success"; data: RepoAnalysisResult }
   | { status: "error"; error: AnalyzeApiError };
 
@@ -29,14 +42,15 @@ export interface AnalysisViewModel {
   treePaths: string[];
   warnings: string[];
   run: (repoUrl?: string) => Promise<void>;
+  cancel: () => void;
   reset: () => void;
 }
 
 const EMPTY_GRAPH: FileGraph = { nodes: [], edges: [] };
 
-function parseNdjsonLine(line: string): AnalyzeProgressEvent | RepoAnalysisResult | AnalyzeApiError {
+function parseNdjsonLine(line: string): AnalyzeStreamEvent | AnalyzeApiError {
   try {
-    return JSON.parse(line) as AnalyzeProgressEvent | RepoAnalysisResult | AnalyzeApiError;
+    return JSON.parse(line) as AnalyzeStreamEvent | AnalyzeApiError;
   } catch (e) {
     const snippet = line.trim().slice(0, 120);
     const looksHtml = snippet.startsWith("<!") || snippet.startsWith("<html");
@@ -46,6 +60,39 @@ function parseNdjsonLine(line: string): AnalyzeProgressEvent | RepoAnalysisResul
         : `Invalid analysis stream: ${e instanceof Error ? e.message : "parse error"}${snippet ? ` — ${snippet}` : ""}`,
     );
   }
+}
+
+function mergeFileReady(
+  graph: FileGraph,
+  event: AnalyzeFileReadyEvent,
+): FileGraph {
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  nodeById.set(event.node.id, event.node);
+
+  const edgeIds = new Set(graph.edges.map((e) => e.id));
+  const edges: FileGraphEdge[] = [...graph.edges];
+  for (const e of event.newEdges) {
+    if (!edgeIds.has(e.id)) {
+      edgeIds.add(e.id);
+      edges.push(e);
+    }
+  }
+
+  return {
+    nodes: [...nodeById.values()].sort((a, b) => a.path.localeCompare(b.path)),
+    edges,
+  };
+}
+
+function detectPartialNotice(inspector: FileInspectorData): string | null {
+  const s = inspector.summary.toLowerCase();
+  if (s.includes("free ai") || s.includes("daily limit")) {
+    return "Free AI limit reached for today; some files show placeholders";
+  }
+  if (s.includes("time budget")) {
+    return "Analysis time budget reached; some files show placeholders";
+  }
+  return null;
 }
 
 async function readAnalyzeErrorBody(response: Response): Promise<AnalyzeApiError> {
@@ -83,6 +130,8 @@ async function readAnalyzeErrorBody(response: Response): Promise<AnalyzeApiError
 
 export function useRepoAnalysis(): AnalysisViewModel {
   const { getToken, isSignedIn } = useAuth();
+  const abortRef = useRef<AbortController | null>(null);
+
   const [phase, setPhase] = useState<AnalysisPhase>({ status: "idle" });
   const [fileGraph, setFileGraph] = useState<FileGraph>(EMPTY_GRAPH);
   const [classGraphs, setClassGraphs] = useState<Record<string, ClassGraph>>({});
@@ -90,7 +139,22 @@ export function useRepoAnalysis(): AnalysisViewModel {
   const [treePaths, setTreePaths] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
 
+  const cancel = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPhase({
+      status: "error",
+      error: {
+        type: "error",
+        code: "CANCELLED",
+        message: "Analysis cancelled.",
+      },
+    });
+  }, []);
+
   const reset = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
     setPhase({ status: "idle" });
     setFileGraph(EMPTY_GRAPH);
     setClassGraphs({});
@@ -101,8 +165,46 @@ export function useRepoAnalysis(): AnalysisViewModel {
 
   const run = useCallback(
     async (repoUrl = DEFAULT_REPO_URL) => {
-      setPhase({ status: "loading", progress: null });
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const startedAt = Date.now();
+      const readyPaths = new Set<string>();
+
+      const initialMeta: LoadingMeta = {
+        startedAt,
+        lastEventAt: startedAt,
+        readyPaths,
+        currentFileLabel: null,
+        partialNotice: null,
+        layoutActive: false,
+        finishing: false,
+      };
+
+      setPhase({ status: "loading", progress: null, meta: initialMeta });
       setWarnings([]);
+      setFileGraph(EMPTY_GRAPH);
+      setClassGraphs({});
+      setInspectors({});
+      setTreePaths([]);
+
+      const touch = (patch: Partial<LoadingMeta>) => {
+        const at = Date.now();
+        setPhase((prev) => {
+          if (prev.status !== "loading") return prev;
+          return {
+            status: "loading",
+            progress: prev.progress,
+            meta: {
+              ...prev.meta,
+              ...patch,
+              lastEventAt: patch.lastEventAt ?? at,
+              readyPaths: patch.readyPaths ?? prev.meta.readyPaths,
+            },
+          };
+        });
+      };
 
       try {
         const headers: Record<string, string> = {
@@ -112,9 +214,7 @@ export function useRepoAnalysis(): AnalysisViewModel {
 
         if (isSignedIn) {
           const token = await getToken();
-          if (token) {
-            headers.Authorization = `Bearer ${token}`;
-          }
+          if (token) headers.Authorization = `Bearer ${token}`;
         }
 
         const response = await fetch("/api/repos/analyze", {
@@ -122,6 +222,7 @@ export function useRepoAnalysis(): AnalysisViewModel {
           credentials: "same-origin",
           headers,
           body: JSON.stringify({ repoUrl }),
+          signal: controller.signal,
         });
 
         if (!response.ok) {
@@ -166,6 +267,36 @@ export function useRepoAnalysis(): AnalysisViewModel {
         let buffer = "";
         let gotResult = false;
 
+        const applyFileIndex = (event: AnalyzeFileIndexEvent) => {
+          setTreePaths(event.treePaths);
+          setFileGraph(event.fileGraph);
+          touch({ lastEventAt: Date.now() });
+        };
+
+        const applyFileReady = (event: AnalyzeFileReadyEvent) => {
+          readyPaths.add(event.path);
+          setFileGraph((g) => mergeFileReady(g, event));
+          setInspectors((prev) => ({ ...prev, [event.path]: event.inspector }));
+          const notice = detectPartialNotice(event.inspector);
+          const label = event.path.split("/").pop() ?? event.path;
+          setPhase((prev) => {
+            if (prev.status !== "loading") return prev;
+            const nextReady = new Set(prev.meta.readyPaths);
+            nextReady.add(event.path);
+            return {
+              status: "loading",
+              progress: prev.progress,
+              meta: {
+                ...prev.meta,
+                readyPaths: nextReady,
+                currentFileLabel: label,
+                partialNotice: notice ?? prev.meta.partialNotice,
+                lastEventAt: Date.now(),
+              },
+            };
+          });
+        };
+
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -179,9 +310,27 @@ export function useRepoAnalysis(): AnalysisViewModel {
             const event = parseNdjsonLine(line);
 
             if ("type" in event && event.type === "progress") {
-              setPhase({ status: "loading", progress: event });
+              setPhase((prev) => {
+                if (prev.status !== "loading") return prev;
+                const layoutActive = event.stage === "graph_build";
+                return {
+                  status: "loading",
+                  progress: event,
+                  meta: {
+                    ...prev.meta,
+                    layoutActive,
+                    lastEventAt: Date.now(),
+                  },
+                };
+              });
+            } else if ("type" in event && event.type === "file_index") {
+              applyFileIndex(event);
+            } else if ("type" in event && event.type === "file_ready") {
+              applyFileReady(event);
             } else if ("type" in event && event.type === "result") {
               gotResult = true;
+              touch({ finishing: true, layoutActive: true });
+              await new Promise((r) => setTimeout(r, 420));
               setFileGraph(event.fileGraph);
               setClassGraphs(event.classGraphs);
               setInspectors(event.inspectors);
@@ -224,6 +373,7 @@ export function useRepoAnalysis(): AnalysisViewModel {
           });
         }
       } catch (e) {
+        if (controller.signal.aborted) return;
         setPhase({
           status: "error",
           error: {
@@ -232,6 +382,10 @@ export function useRepoAnalysis(): AnalysisViewModel {
             message: e instanceof Error ? e.message : "Network error",
           },
         });
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
       }
     },
     [getToken, isSignedIn],
@@ -245,6 +399,7 @@ export function useRepoAnalysis(): AnalysisViewModel {
     treePaths,
     warnings,
     run,
+    cancel,
     reset,
   };
 }

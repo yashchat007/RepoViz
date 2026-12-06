@@ -1,4 +1,4 @@
-import type { ClassGraph, FileGraph } from "./types";
+import type { ClassGraph, FileGraph, FileGraphEdge, FileGraphNode } from "./types";
 
 export type AnalyzeStage =
   | "config_check"
@@ -7,6 +7,7 @@ export type AnalyzeStage =
   | "cache_lookup"
   | "summarize"
   | "graph_build"
+  | "layout"
   | "done";
 
 export type SummaryProviderKind = "groq" | "gemini";
@@ -56,6 +57,22 @@ export interface RepoAnalysisMeta {
   };
 }
 
+/** Emitted once source files are loaded — skeleton graph for streaming UI. */
+export interface AnalyzeFileIndexEvent {
+  type: "file_index";
+  treePaths: string[];
+  fileGraph: FileGraph;
+}
+
+/** Emitted when a single file summary is ready (cache hit or AI). */
+export interface AnalyzeFileReadyEvent {
+  type: "file_ready";
+  path: string;
+  node: FileGraphNode;
+  inspector: FileInspectorData;
+  newEdges: FileGraphEdge[];
+}
+
 export interface RepoAnalysisResult {
   type: "result";
   fileGraph: FileGraph;
@@ -65,7 +82,11 @@ export interface RepoAnalysisResult {
   meta: RepoAnalysisMeta;
 }
 
-export type AnalyzeStreamEvent = AnalyzeProgressEvent | RepoAnalysisResult;
+export type AnalyzeStreamEvent =
+  | AnalyzeProgressEvent
+  | AnalyzeFileIndexEvent
+  | AnalyzeFileReadyEvent
+  | RepoAnalysisResult;
 
 export interface AnalyzeApiError {
   type: "error";

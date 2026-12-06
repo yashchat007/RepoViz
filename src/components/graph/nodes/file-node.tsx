@@ -12,6 +12,9 @@ export type FileNodeData = {
   selected?: boolean;
   dimmed?: boolean;
   focused?: boolean;
+  ghost?: boolean;
+  ready?: boolean;
+  animateReducedMotion?: boolean;
   onSelect?: (path: string) => void;
 };
 
@@ -26,11 +29,14 @@ function FileNodeComponent({ data }: NodeProps) {
   const filename = d.path.split("/").pop() ?? d.path;
   const selected = Boolean(d.selected);
   const highlighted = selected || d.focused;
+  const ghost = Boolean(d.ghost);
+  const ready = Boolean(d.ready);
+  const canClick = ready && !ghost;
 
   return (
     <div
       className="relative transition-opacity duration-200"
-      style={{ opacity: d.dimmed ? 0.38 : 1 }}
+      style={{ opacity: d.dimmed ? 0.38 : ghost ? 0.55 : 1 }}
     >
       {highlighted && (
         <div
@@ -43,13 +49,19 @@ function FileNodeComponent({ data }: NodeProps) {
       )}
       <button
         type="button"
-        onClick={() => d.onSelect?.(d.path)}
+        disabled={!canClick}
+        onClick={() => canClick && d.onSelect?.(d.path)}
         className={[
           "repoviz-node relative w-[248px] text-left rounded-2xl px-4 py-3.5 transition-all",
           "bg-[var(--file-fill)]",
+          ghost && !d.animateReducedMotion ? "repoviz-node-ghost" : "",
+          ready ? "repoviz-node-ready" : "",
           highlighted
             ? "border border-[var(--accent)] shadow-[0_0_32px_rgba(192,240,70,0.28)]"
-            : "border border-[var(--file-border)] hover:border-[rgba(255,255,255,0.16)]",
+            : ghost
+              ? "border border-dashed border-[rgba(192,240,70,0.22)]"
+              : "border border-[var(--file-border)] hover:border-[rgba(255,255,255,0.16)]",
+          !canClick ? "cursor-default" : "cursor-pointer",
         ].join(" ")}
       >
         <Handle

@@ -4,6 +4,7 @@ const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/design-preview",
+  "/loading-preview",
   /**
    * Analysis uses optional Clerk auth inside the handler (GitHub OAuth).
    * Do not run auth.protect() here — Clerk rewrites unauthenticated API calls

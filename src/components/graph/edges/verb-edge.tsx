@@ -10,6 +10,8 @@ import {
 type VerbEdgeData = {
   showLabel?: boolean;
   bright?: boolean;
+  reveal?: boolean;
+  animate?: boolean;
 };
 
 export function VerbEdge({
@@ -39,7 +41,10 @@ export function VerbEdge({
   const opacity =
     typeof opacityRaw === "number" ? opacityRaw : opacityRaw != null ? Number(opacityRaw) || 1 : 1;
   const bright = Boolean(edgeData?.bright);
+  const reveal = Boolean(edgeData?.reveal);
+  const animate = edgeData?.animate !== false;
   const showLabel = edgeData?.showLabel !== false && opacity > 0.32;
+  const dashLength = 1400;
   const glowFilter = bright
     ? "drop-shadow(0 0 10px rgba(192,240,70,0.95)) drop-shadow(0 0 3px rgba(192,240,70,1))"
     : "drop-shadow(0 0 6px rgba(192,240,70,0.4))";
@@ -61,12 +66,17 @@ export function VerbEdge({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        className={bright ? "repoviz-edge-wire repoviz-edge-wire--bright" : "repoviz-edge-wire"}
+        className={[
+          bright ? "repoviz-edge-wire repoviz-edge-wire--bright" : "repoviz-edge-wire",
+          reveal && animate ? "repoviz-edge-wire--draw" : "",
+        ].join(" ")}
         style={{
           stroke: bright ? "var(--edge-bright)" : "rgba(192, 240, 70, 0.62)",
           strokeWidth: bright ? 2.5 : 2,
-          opacity,
+          opacity: reveal ? opacity * 0.9 : opacity * 0.45,
           filter: glowFilter,
+          strokeDasharray: reveal && animate ? dashLength : undefined,
+          strokeDashoffset: reveal && animate ? dashLength : undefined,
           ...style,
         }}
       />

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { ClassGraph } from "@shared/types";
 
-import { AnalyzeProgress } from "@/components/graph/analyze-progress";
+import { AnalyzeLoadingScreen } from "@/components/graph/analyze-loading-screen";
 import { BottomHud } from "@/components/layout/bottom-hud";
 import { CollapsibleFileTree } from "@/components/layout/collapsible-file-tree";
 import { InspectorPanel } from "@/components/layout/inspector-panel";
@@ -65,16 +65,21 @@ export function GraphWorkspace() {
     };
 
   const meta = analysis.phase.status === "success" ? analysis.phase.data.meta : undefined;
+  const loadingPhase =
+    analysis.phase.status === "loading" ? analysis.phase : null;
+  const loadingMeta = loadingPhase?.meta ?? null;
 
-  const notices = useMemo(
-    () =>
-      collectWorkspaceNotices({
-        warnings: analysis.warnings,
-        geminiMode: meta?.geminiMode,
-        githubAuth: meta?.githubAuth,
-      }),
-    [analysis.warnings, meta?.geminiMode, meta?.githubAuth],
-  );
+  const notices = useMemo(() => {
+    const base = collectWorkspaceNotices({
+      warnings: analysis.warnings,
+      geminiMode: meta?.geminiMode,
+      githubAuth: meta?.githubAuth,
+    });
+    if (loadingMeta?.partialNotice && !base.includes(loadingMeta.partialNotice)) {
+      return [...base, loadingMeta.partialNotice];
+    }
+    return base;
+  }, [analysis.warnings, loadingMeta?.partialNotice, meta?.geminiMode, meta?.githubAuth]);
 
   const layoutKey = `${layoutRevision}-${selectedPath ?? "none"}`;
 
@@ -84,16 +89,21 @@ export function GraphWorkspace() {
 
   const handleSelectPath = useCallback(
     (path: string) => {
+      if (analyzing && loadingMeta && !loadingMeta.readyPaths.has(path)) {
+        return;
+      }
       setSelectedPath(path);
       bumpLayout();
     },
-    [bumpLayout],
+    [analyzing, bumpLayout, loadingMeta],
   );
 
   const handleCloseInspector = useCallback(() => {
     setSelectedPath(null);
     bumpLayout();
   }, [bumpLayout]);
+
+  const readyCount = loadingMeta?.readyPaths.size ?? 0;
 
   return (
     <Shell>
@@ -103,6 +113,7 @@ export function GraphWorkspace() {
         onAnalyze={runAnalysis}
         disabled={analyzing}
         notices={notices}
+        onCancel={analyzing ? analysis.cancel : undefined}
       />
 
       <div className="repoviz-canvas flex-1 min-h-0 flex flex-col relative">
@@ -117,9 +128,22 @@ export function GraphWorkspace() {
           <main className="relative flex flex-col flex-1 min-h-0 min-w-0 my-2 mx-1">
             {isIdle && <GraphEmptyPrompt />}
 
-            {analyzing && (
-              <AnalyzeProgress
-                progress={analysis.phase.status === "loading" ? analysis.phase.progress : null}
+            {loadingPhase && loadingMeta && (
+              <AnalyzeLoadingScreen
+                progress={loadingPhase.progress}
+                fileGraph={analysis.fileGraph}
+                fileGraphNodeCount={analysis.fileGraph.nodes.length}
+                readyCount={readyCount}
+                readyPaths={loadingMeta.readyPaths}
+                startedAt={loadingMeta.startedAt}
+                lastEventAt={loadingMeta.lastEventAt}
+                currentFileLabel={loadingMeta.currentFileLabel}
+                partialNotice={loadingMeta.partialNotice}
+                layoutActive={loadingMeta.layoutActive}
+                selectedPath={selectedPath}
+                onSelectFile={handleSelectPath}
+                onCancel={analysis.cancel}
+                finishing={loadingMeta.finishing}
               />
             )}
 
@@ -157,8 +181,8 @@ export function GraphWorkspace() {
             )}
           </main>
 
-          {selectedPath && (
-            <div className="hidden md:flex w-[320px] shrink-0 flex-col min-h-0">
+          {selectedPath && (selectedInspector || analyzing) && (
+            <div className="hidden md:flex w-[320px] shrink-0 flex-col min-h-0 z-[6]">
               <InspectorPanel
                 path={selectedPath}
                 category={selectedInspector?.category}
@@ -166,7 +190,7 @@ export function GraphWorkspace() {
                 bullets={selectedInspector?.bullets}
                 connects={selectedInspector?.connects}
                 codePreview={selectedInspector?.codePreview}
-                loading={analyzing}
+                loading={analyzing && !selectedInspector?.summary}
                 onClose={handleCloseInspector}
               />
             </div>
@@ -192,12 +216,14 @@ function WorkspaceHeader({
   onAnalyze,
   disabled,
   notices,
+  onCancel,
 }: {
   repoInput: string;
   setRepoInput: (v: string) => void;
   onAnalyze: () => void;
   disabled?: boolean;
   notices: string[];
+  onCancel?: () => void;
 }) {
   return (
     <header className="repoviz-frosted relative z-30 rounded-none border-x-0 border-t-0 px-4 h-14 grid grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)_minmax(0,1fr)] items-center gap-3 shrink-0 overflow-visible">
@@ -213,6 +239,15 @@ function WorkspaceHeader({
         />
       </div>
       <div className="justify-self-end flex items-center gap-2.5 min-w-0">
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="font-mono text-[10px] lowercase text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1 rounded-full border border-[var(--border-panel)] md:hidden"
+          >
+            cancel
+          </button>
+        )}
         <NoticesChip notices={notices} />
         <TopBarActions />
       </div>
