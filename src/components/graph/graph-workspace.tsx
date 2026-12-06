@@ -139,9 +139,14 @@ export function GraphWorkspace() {
   const liveCoverage = useMemo(() => {
     const base = meta?.coverage;
     if (!base) return null;
-    const summarized = Object.values(analysis.inspectors).filter((i) => i.summarized).length;
+    let summarized = Object.values(analysis.inspectors).filter((i) => i.summarized).length;
+    if (summarized === 0 && analysis.fileGraph.nodes.length > 0) {
+      summarized = analysis.fileGraph.nodes.filter(
+        (n) => n.summarized === true || Boolean(n.summary?.trim()),
+      ).length;
+    }
     return { mapped: base.mapped, summarized };
-  }, [analysis.inspectors, meta?.coverage]);
+  }, [analysis.fileGraph.nodes, analysis.inspectors, meta?.coverage]);
 
   const handleSummarizeFile = useCallback(async () => {
     if (!selectedPath) return;

@@ -71,9 +71,22 @@ function DualGraphInner({
   const [focusLocked, setFocusLocked] = useState(false);
   const [showTooling, setShowTooling] = useState(false);
 
+  const hoverDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const bumpHover = useCallback((id: string | null) => {
-    hoverRef.current = id;
-    setHoverTick((t) => t + 1);
+    if (hoverDebounceRef.current) {
+      clearTimeout(hoverDebounceRef.current);
+      hoverDebounceRef.current = null;
+    }
+    if (id === null) {
+      hoverRef.current = null;
+      setHoverTick((t) => t + 1);
+      return;
+    }
+    hoverDebounceRef.current = setTimeout(() => {
+      hoverRef.current = id;
+      setHoverTick((t) => t + 1);
+    }, 45);
   }, []);
 
   const { nodes: visibleNodes, edges: visibleEdges, toolingCount, visibleIds } = useMemo(

@@ -53,6 +53,7 @@ function labelPropagation(
   adj: Map<string, Map<string, number>>,
   seedLabels?: Map<string, string>,
 ): Map<string, string> {
+  const memberSet = new Set(nodeIds);
   const labels = new Map<string, string>();
   for (const id of [...nodeIds].sort()) {
     labels.set(id, seedLabels?.get(id) ?? `n:${id}`);
@@ -66,7 +67,9 @@ function labelPropagation(
 
       const tally = new Map<string, number>();
       for (const [nb, w] of neighbors.entries()) {
-        const lab = labels.get(nb)!;
+        if (!memberSet.has(nb)) continue;
+        const lab = labels.get(nb);
+        if (!lab) continue;
         tally.set(lab, (tally.get(lab) ?? 0) + w);
       }
 
@@ -105,12 +108,29 @@ function folderSeedLabel(path: string): string {
   return `dir:${parts[0] ?? path}`;
 }
 
+function adjacencyForMembers(
+  members: string[],
+  adj: Map<string, Map<string, number>>,
+): Map<string, Map<string, number>> {
+  const set = new Set(members);
+  const local = new Map<string, Map<string, number>>();
+  for (const id of members) {
+    const row = new Map<string, number>();
+    for (const [nb, w] of adj.get(id)?.entries() ?? []) {
+      if (set.has(nb)) row.set(nb, w);
+    }
+    local.set(id, row);
+  }
+  return local;
+}
+
 function splitOversizedGroup(members: string[], adj: Map<string, Map<string, number>>): string[][] {
   if (members.length <= TARGET_CLUSTER_MAX) return [members];
 
+  const localAdj = adjacencyForMembers(members, adj);
   const seeds = new Map<string, string>();
   for (const m of members) seeds.set(m, folderSeedLabel(m));
-  const sub = labelPropagation(members, adj, seeds);
+  const sub = labelPropagation(members, localAdj, seeds);
   const parts = [...groupsFromLabels(sub).values()].sort((a, b) => a[0]!.localeCompare(b[0]!));
 
   if (parts.length <= 1) {

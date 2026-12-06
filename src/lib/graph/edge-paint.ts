@@ -46,7 +46,7 @@ export function paintFileEdge(
       };
     }
     return {
-      opacity: 0.42,
+      opacity: 0.28,
       showLabel: true,
       bright: false,
       dimmed: false,
