@@ -45,11 +45,12 @@ Dark, cinematic, and precise. Near-black olive canvas with **lime/chartreuse** a
 Lime is used for: logo mark, primary pill buttons (dark text on lime), status dots, progress bars, selected node border/glow, bright flow edges, and highlighted values. Use sparingly elsewhere.
 
 ## Ambient background
-Soft curved lime/teal ribbons (SVG/CSS), low opacity, slow drift. `prefers-reduced-motion: reduce` disables animation. Ribbons are brightest at header, empty state, and canvas edges; a center vignette dims them over the graph so nodes and edges stay readable.
+Large **lime/chartreuse light swirl** (canvas, many thin luminous strands + teal/blue hints), slowly animating like the Relay reel. Vivid at header, empty state, and canvas edges; a soft center vignette dims (not hides) glow behind the graph. `prefers-reduced-motion` freezes a static frame; animation pauses when the tab is hidden.
 
 ## Surfaces
 - Panels: dark glass (`backdrop-filter: blur(14px)`), 1px `rgba(255,255,255,0.06–0.08)`, 12–16px radius, no heavy shadows.
-- Graph nodes: opaque dark cards (`--file-fill`), thin light border, visible L/R handles. Title in white sans; subtitle in muted mono (path segment or role).
+- Graph nodes: **large** opaque dark cards (~248px wide, ~15px title, ~12px mono subtitle), thin light border, visible L/R glow handles.
+- Edges: **glowing wires** — bezier curves with lime stroke + blurred outer glow; brighter on hover/select.
 - Clusters: very subtle tinted regions, mono lowercase label.
 
 ## Graph
