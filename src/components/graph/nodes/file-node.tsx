@@ -10,6 +10,7 @@ export type FileNodeData = {
   path: string;
   category?: string;
   metrics?: string;
+  summarized?: boolean;
   selected?: boolean;
   dimmed?: boolean;
   ghost?: boolean;
@@ -78,7 +79,7 @@ function FileNodeComponent({ id, data }: NodeProps) {
           {filename}
         </p>
         <p className="font-mono text-[12px] text-[var(--text-muted)] mt-1.5 lowercase truncate pointer-events-none">
-          {roleSubtitle(d.path, d.category)}
+          {d.summarized === false ? "not summarized" : roleSubtitle(d.path, d.category)}
         </p>
         {Array.from({ length: outCount }, (_, i) => (
           <Handle

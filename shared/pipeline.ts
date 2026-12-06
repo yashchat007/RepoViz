@@ -1,3 +1,4 @@
+import type { NotSummarizedReason, RepoAnalysisCoverage, RepoIngestReport } from "./coverage";
 import type { ClassGraph, FileGraph, FileGraphEdge, FileGraphNode } from "./types";
 
 export type AnalyzeStage =
@@ -23,16 +24,23 @@ export interface AnalyzeProgressEvent {
   batchTotal?: number;
 }
 
+export interface FileInspectorConnect {
+  label: string;
+  detail: string;
+  external?: boolean;
+}
+
 export interface FileInspectorData {
   path: string;
   summary: string;
   bullets: string[];
-  connects: { label: string; detail: string }[];
+  connects: FileInspectorConnect[];
   codePreview: string;
   category?: string;
   metrics?: string;
-  /** When true, summary was generated locally without Gemini */
-  isMock?: boolean;
+  /** True when an AI or tooling summary is present. */
+  summarized: boolean;
+  notSummarizedReason?: NotSummarizedReason;
   contentSha: string;
 }
 
@@ -62,6 +70,8 @@ export interface RepoAnalysisMeta {
     totalEstimatedInputTokens: number;
     maxBatchTokens: number;
   };
+  ingest?: RepoIngestReport;
+  coverage?: RepoAnalysisCoverage;
 }
 
 /** Emitted once source files are loaded — skeleton graph for streaming UI. */

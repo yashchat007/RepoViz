@@ -11,6 +11,8 @@ export interface FileGraphNode {
   category?: string;
   /** Display line e.g. "5 imports · 142 lines" */
   metrics?: string;
+  /** Whether this file has a real summary (AI, cache, or tooling static). */
+  summarized?: boolean;
 }
 
 export type GraphEdgeVerb =

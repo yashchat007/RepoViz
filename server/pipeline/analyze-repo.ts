@@ -46,13 +46,20 @@ import { buildGraphFromAnalyses, buildPartialFileFromAnalysis } from "./build-gr
 import { buildSkeletonFileGraph } from "./build-skeleton-graph";
 import { isToolingRepoPath } from "@shared/repo-paths";
 
-import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
+import type { NotSummarizedReason } from "@shared/coverage";
+import type { RepoIngestReport } from "@shared/coverage";
+
 import { buildStaticToolingAnalysis } from "./tooling-summary";
 import { buildRepoOverview } from "./repo-overview";
 import {
   alignBatchResultsToFiles,
   fillMissingIndexedFiles,
 } from "./file-coverage";
+import {
+  buildUnsummarizedFileAnalysis,
+  isPlaceholderSummaryText,
+} from "./unsummarized-analysis";
+import { validateAndRepairAnalysis } from "./validate-analysis";
 
 export type AnalyzeYield =
   | AnalyzeProgressEvent
@@ -66,7 +73,7 @@ function summaryBatchConcurrency(summarizerCtx: SummarizerRunContext): number {
 }
 
 const AI_LIMIT_NOTICE =
-  "Free AI limit reached for today; some files show placeholders";
+  "Free AI limit reached for today; some files are not summarized.";
 
 function progress(
   stage: AnalyzeProgressEvent["stage"],
@@ -138,10 +145,17 @@ export async function* analyzeRepository(
 
   let files;
   let rateLimit;
+  let ingestReport: RepoIngestReport;
   try {
     const result = await fetchRepoSourceFiles(client, ref, { githubMode: mode });
     files = result.files;
     rateLimit = result.rateLimit;
+    ingestReport = {
+      mappedCount: result.ingest.mappedCount,
+      eligibleInRepoCount: result.ingest.eligibleInRepoCount,
+      omittedDueToIngestCap: result.ingest.omittedDueToIngestCap,
+      exclusionRules: result.ingest.exclusionRules,
+    };
   } catch (e) {
     if (e instanceof GitHubRateLimitError) {
       throw Object.assign(
@@ -156,9 +170,15 @@ export async function* analyzeRepository(
     throw e;
   }
 
+  if (ingestReport.omittedDueToIngestCap.length > 0) {
+    warnings.push(
+      `${ingestReport.omittedDueToIngestCap.length} eligible source file(s) were not loaded (ingest cap). Increase REPOVIZ_MAX_FILES to map them.`,
+    );
+  }
+
   yield progress(
     "github_files",
-    `Loaded ${files.length} source files (skipping binaries & lockfiles).`,
+    `Loaded ${files.length} source files (${ingestReport.eligibleInRepoCount} eligible in repo; binaries, lockfiles & vendor dirs excluded).`,
     28,
   );
 
@@ -180,12 +200,15 @@ export async function* analyzeRepository(
   const toSummarize: SourceFileInput[] = [];
   const preparedByPath = new Map<string, PreparedFileForSummary>();
 
+  const graphOpts = {
+    isToolingPath: isToolingRepoPath,
+    allPaths,
+  };
+
   const queueFileReady = (path: string, analysis: GeminiFileAnalysis) => {
     const blob = filesByPath.get(path);
     if (!blob) return;
-    const partial = buildPartialFileFromAnalysis(blob, analysis, {
-      isMock: !summarizerLive,
-    });
+    const partial = buildPartialFileFromAnalysis(blob, analysis, graphOpts);
     streamEvents.push({
       type: "file_ready",
       path,
@@ -221,7 +244,7 @@ export async function* analyzeRepository(
     }
 
     const cached = await getCachedAnalysis(file.sha);
-    if (cached) {
+    if (cached && !isPlaceholderSummaryText(cached.summary)) {
       const fromCache = normalizeFileAnalysis(
         {
           path: file.path,
@@ -302,7 +325,7 @@ export async function* analyzeRepository(
   if (batchTotal > 0) {
     const intro = summarizerLive
       ? `${summaryProvider}: ${batchTotal} token-budgeted batches (up to ${batchConcurrency} at a time)…`
-      : `Generating mock summaries: ${batchTotal} batches…`;
+      : `No AI keys — ${batchTotal} batches will stay not summarized…`;
     yield progress("summarize", intro, 36, { batchTotal });
 
     let launchIndex = 0;
@@ -320,7 +343,7 @@ export async function* analyzeRepository(
       while (launchIndex < batchTotal) {
         if (!skippedForBudget.has(launchIndex)) {
           skippedForBudget.add(launchIndex);
-          applyPlaceholdersForBatch(
+          applyUnsummarizedForBatch(
             batches[launchIndex]!,
             preparedByPath,
             allPaths,
@@ -408,7 +431,7 @@ export async function* analyzeRepository(
 
     if (skippedForBudget.size > 0) {
       warnings.push(
-        "Analysis time budget reached; remaining files use placeholders.",
+        "Analysis time budget reached; remaining files are not summarized.",
       );
     }
   }
@@ -419,7 +442,7 @@ export async function* analyzeRepository(
     }
   }
 
-  const coverageGapReason: MockSummaryReason = summarizerCtx.aiLimitNotice
+  const coverageGapReason: NotSummarizedReason = summarizerCtx.aiLimitNotice
     ? "ai_limit"
     : summarizerLive
       ? "summarizer_error"
@@ -448,11 +471,25 @@ export async function* analyzeRepository(
 
   yield progress("graph_build", "Building file and class graphs…", 88);
 
-  const { fileGraph, classGraphs, inspectors } = buildGraphFromAnalyses(
+  const built = buildGraphFromAnalyses(files, analyses, {
+    isToolingPath: isToolingRepoPath,
+  });
+  const validated = validateAndRepairAnalysis({
     files,
+    treePaths: allPaths,
+    fileGraph: built.fileGraph,
+    inspectors: built.inspectors,
     analyses,
-    { isMock: !summarizerLive },
-  );
+  });
+  if (validated.warnings.length > 0) {
+    warnings.push(...validated.warnings);
+    console.warn("[repoviz] Post-analysis validation", validated.warnings);
+  }
+  const { fileGraph, classGraphs, inspectors } = {
+    fileGraph: validated.fileGraph,
+    classGraphs: built.classGraphs,
+    inspectors: built.inspectors,
+  };
 
   const repoOverview = repoOverviewPromise
     ? await repoOverviewPromise
@@ -491,6 +528,14 @@ export async function* analyzeRepository(
         totalEstimatedInputTokens: batchStats.totalEstimatedInputTokens,
         maxBatchTokens: batchStats.maxBatchTokens,
       },
+      ingest: ingestReport,
+      coverage: {
+        mapped: validated.mapped,
+        summarized: validated.summarized,
+        eligibleInRepo: ingestReport.eligibleInRepoCount,
+        ingestCapOmitted: ingestReport.omittedDueToIngestCap.length,
+        validationWarnings: validated.warnings,
+      },
     },
   };
 
@@ -508,26 +553,25 @@ export async function* analyzeRepository(
   yield result;
 }
 
-function applyPlaceholdersForBatch(
+function applyUnsummarizedForBatch(
   batch: SourceFileInput[],
   preparedByPath: Map<string, PreparedFileForSummary>,
   allPaths: string[],
   analyses: Map<string, GeminiFileAnalysis>,
-  reason: MockSummaryReason,
+  reason: NotSummarizedReason,
   queueFileReady: (path: string, analysis: GeminiFileAnalysis) => void,
 ) {
   for (const input of batch) {
     const p = preparedByPath.get(input.path);
     const content = p?.input.content ?? input.content;
-    const mock = buildMockFileAnalysis(
+    const placeholder = buildUnsummarizedFileAnalysis(
       input.path,
       content,
-      input.contentSha,
       allPaths,
       reason,
     );
-    analyses.set(input.path, mock);
-    queueFileReady(input.path, mock);
+    analyses.set(input.path, placeholder);
+    queueFileReady(input.path, placeholder);
   }
 }
 
@@ -630,23 +674,19 @@ async function summarizeOneBatch({
             analysisSource = gemOnly[0]?.analysis;
           }
         }
-        const analysis = normalizeFileAnalysis(
-          analysisSource ??
-            buildMockFileAnalysis(
-              r.path,
-              batch.find((b) => b.path === r.path)?.content ?? "",
-              r.contentSha,
-              allPaths,
-              "summarizer_error",
-            ),
+        const blob = batch.find((b) => b.path === r.path);
+        const fallback = buildUnsummarizedFileAnalysis(
           r.path,
+          blob?.content ?? "",
+          allPaths,
+          "summarizer_error",
         );
-        await enrichWithParser(
-          analysis,
-          batch.find((b) => b.path === r.path)?.content ?? "",
-        );
+        const analysis = normalizeFileAnalysis(analysisSource ?? fallback, r.path);
+        await enrichWithParser(analysis, blob?.content ?? "");
         analyses.set(r.path, analysis);
-        await persistCache(r.path, r.contentSha, analysis);
+        if (analysisSource) {
+          await persistCache(r.path, r.contentSha, analysis);
+        }
         queueFileReady(r.path, analysis);
       }
     } catch (e) {
@@ -656,40 +696,36 @@ async function summarizeOneBatch({
           warnings.push(AI_LIMIT_NOTICE);
         }
       } else {
-        warnings.push(
-          `AI summarizer failed for a batch; placeholders used for that batch.`,
-        );
+        warnings.push(`AI summarizer failed for a batch; those files are not summarized.`);
       }
       for (const p of prepared) {
-        const reason: MockSummaryReason = summarizerCtx.aiLimitNotice
+        const reason: NotSummarizedReason = summarizerCtx.aiLimitNotice
           ? "ai_limit"
           : "summarizer_error";
-        const mock = buildMockFileAnalysis(
+        const placeholder = buildUnsummarizedFileAnalysis(
           p.input.path,
           p.input.content,
-          p.input.contentSha,
           allPaths,
           reason,
         );
-        await enrichWithParser(mock, p.input.content);
-        analyses.set(p.input.path, mock);
-        queueFileReady(p.input.path, mock);
+        await enrichWithParser(placeholder, p.input.content);
+        analyses.set(p.input.path, placeholder);
+        queueFileReady(p.input.path, placeholder);
       }
     }
     return;
   }
 
   for (const p of prepared) {
-    const mock = buildMockFileAnalysis(
+    const placeholder = buildUnsummarizedFileAnalysis(
       p.input.path,
       p.input.content,
-      p.input.contentSha,
       allPaths,
       "no_api_key",
     );
-    await enrichWithParser(mock, p.input.content);
-    analyses.set(p.input.path, mock);
-    queueFileReady(p.input.path, mock);
+    await enrichWithParser(placeholder, p.input.content);
+    analyses.set(p.input.path, placeholder);
+    queueFileReady(p.input.path, placeholder);
   }
 }
 
@@ -717,6 +753,9 @@ async function persistCache(
   contentSha: string,
   analysis: GeminiFileAnalysis,
 ): Promise<void> {
+  if (isPlaceholderSummaryText(analysis.summary)) return;
+  const extra = analysis as GeminiFileAnalysis & { notSummarizedReason?: NotSummarizedReason };
+  if (extra.notSummarizedReason) return;
   const entry: CachedFileAnalysis = {
     path,
     contentSha,

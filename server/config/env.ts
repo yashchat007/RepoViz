@@ -68,7 +68,7 @@ export function getAppConfig(): AppConfig {
       configured: Boolean(geminiKey),
     },
     limits: {
-      maxSourceFiles: Number(process.env.REPOVIZ_MAX_FILES ?? "48"),
+      maxSourceFiles: Number(process.env.REPOVIZ_MAX_FILES ?? "200"),
       summarizerBatchSize: Number(process.env.REPOVIZ_BATCH_SIZE ?? "10"),
     },
   };

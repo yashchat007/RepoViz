@@ -69,7 +69,7 @@ export function collectWorkspaceNotices(options: {
     }
 
     if (RAW_AI_BATCH_FAILURE.test(w)) {
-      push("Some files could not be summarized; placeholders are shown.");
+      push("Some files could not be summarized; they are marked not summarized in the graph.");
       continue;
     }
 
@@ -77,11 +77,11 @@ export function collectWorkspaceNotices(options: {
   }
 
   if (sawAiLimit) {
-    push("Free AI limit reached for today; some files show placeholders");
+    push("Free AI limit reached for today; some files are not summarized");
   }
 
   if (sawTimeBudget) {
-    push("Analysis time budget reached; some files show placeholders");
+    push("Analysis time budget reached; some files are not summarized");
   }
 
   if (githubAuth === "anonymous" && !sawAnonymousGithub) {

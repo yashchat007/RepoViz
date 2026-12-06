@@ -40,6 +40,40 @@ export function guessImportConnections(
   return results.slice(0, 24);
 }
 
+/** Package / bare specifiers that do not resolve to in-repo paths (shown as external in inspector). */
+export function listExternalModuleImports(
+  sourcePath: string,
+  content: string,
+  repoPaths: string[],
+): { specifier: string; label: string }[] {
+  const pathSet = new Set(repoPaths);
+  const patterns = [
+    /from\s+["']([^"']+)["']/g,
+    /import\s+["']([^"']+)["']/g,
+    /require\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  const seen = new Set<string>();
+  const out: { specifier: string; label: string }[] = [];
+
+  for (const re of patterns) {
+    for (const match of content.matchAll(re)) {
+      const spec = match[1];
+      if (!spec || spec.startsWith("node:")) continue;
+      if (spec.startsWith(".") || spec.startsWith("@/") || spec.startsWith("~/")) {
+        const internal = resolveModuleSpecifier(sourcePath, spec, pathSet);
+        if (internal) continue;
+      } else if (resolveModuleSpecifier(sourcePath, spec, pathSet)) {
+        continue;
+      }
+      if (seen.has(spec)) continue;
+      seen.add(spec);
+      out.push({ specifier: spec, label: spec });
+    }
+  }
+
+  return out.slice(0, 32);
+}
+
 function resolveModuleSpecifier(
   fromPath: string,
   spec: string,

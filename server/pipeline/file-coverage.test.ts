@@ -35,6 +35,8 @@ describe("fillMissingIndexedFiles", () => {
     const analyses = new Map();
     fillMissingIndexedFiles(files, analyses, ["src/lib/auth-hash-route.ts"], "summarizer_error");
     assert.equal(missingIndexedPaths(files, analyses).length, 0);
-    assert.ok(analyses.get("src/lib/auth-hash-route.ts")?.summary);
+    const row = analyses.get("src/lib/auth-hash-route.ts");
+    assert.equal(row?.summary, "");
+    assert.ok(Array.isArray(row?.connections));
   });
 });

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { AnalyzeProgressEvent } from "@shared/pipeline";
 
+import { formatCoverageLine } from "@shared/coverage";
+
 import {
   ANALYZE_TIMELINE,
   GRAPH_READING_TIPS,
@@ -174,7 +176,9 @@ export function AnalyzeLoadingScreen({
                   : (progress?.message ?? "starting analysis…")}
               </p>
               <p className="mt-1 text-[12px] text-[var(--text-secondary)] truncate">
-                {readyCount}/{fileGraphNodeCount || "…"} files summarized
+                {fileGraphNodeCount > 0
+                  ? formatCoverageLine({ mapped: fileGraphNodeCount, summarized: readyCount })
+                  : "mapping source files…"}
                 {remainingMs != null ? ` · ~${formatDuration(remainingMs)} left` : ""}
                 {" · "}
                 elapsed {formatDuration(elapsedMs)}

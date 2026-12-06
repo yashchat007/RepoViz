@@ -2,7 +2,7 @@ import { getAppConfig } from "@server/config";
 import { rankRepoPaths } from "@shared/repo-paths";
 
 import { GitHubClient } from "./client";
-import { shouldIncludeRepoPath } from "./filters";
+import { REPO_PATH_EXCLUSION_RULES, shouldIncludeRepoPath } from "./filters";
 import type { GitHubRepoRef } from "./types";
 import type { GitHubAccessMode } from "./resolve-client";
 
@@ -11,6 +11,13 @@ export interface RepoFileBlob {
   sha: string;
   content: string;
   lineCount: number;
+}
+
+export interface RepoIngestStats {
+  eligibleInRepoCount: number;
+  mappedCount: number;
+  omittedDueToIngestCap: string[];
+  exclusionRules: readonly string[];
 }
 
 export function maxSourceFilesForGithubMode(mode: GitHubAccessMode): number {
@@ -26,7 +33,11 @@ export async function fetchRepoSourceFiles(
   client: GitHubClient,
   ref: GitHubRepoRef,
   options?: { githubMode?: GitHubAccessMode },
-): Promise<{ files: RepoFileBlob[]; rateLimit?: import("./types").GitHubRateLimit }> {
+): Promise<{
+  files: RepoFileBlob[];
+  ingest: RepoIngestStats;
+  rateLimit?: import("./types").GitHubRateLimit;
+}> {
   const mode = options?.githubMode ?? "anonymous";
   const maxFiles = maxSourceFilesForGithubMode(mode);
   const { data: tree, rateLimit } = await client.getRepoTree(ref, "HEAD", true);
@@ -38,6 +49,7 @@ export async function fetchRepoSourceFiles(
 
   const ranked = rankRepoPaths(eligible);
   const blobPaths = ranked.slice(0, maxFiles);
+  const omittedDueToIngestCap = ranked.slice(maxFiles);
 
   const files: RepoFileBlob[] = [];
 
@@ -59,5 +71,14 @@ export async function fetchRepoSourceFiles(
     });
   }
 
-  return { files, rateLimit: lastRate };
+  return {
+    files,
+    ingest: {
+      eligibleInRepoCount: eligible.length,
+      mappedCount: files.length,
+      omittedDueToIngestCap,
+      exclusionRules: REPO_PATH_EXCLUSION_RULES,
+    },
+    rateLimit: lastRate,
+  };
 }

@@ -1,3 +1,12 @@
+export const REPO_PATH_EXCLUSION_RULES = [
+  "Directories: node_modules, .git, dist, build, .next, out, coverage, vendor, __pycache__, .turbo, .vercel",
+  "Lockfiles: package-lock.json, yarn.lock, pnpm-lock.yaml, Cargo.lock, poetry.lock",
+  "Minified assets: *.min.js, *.min.css",
+  "Binary / media extensions (png, pdf, zip, fonts, video, etc.)",
+  "Blob size over 400KB",
+  "Only text-like extensions (ts, tsx, js, py, go, md, json, yaml, …)",
+] as const;
+
 const SKIP_DIR_SEGMENTS = new Set([
   "node_modules",
   ".git",

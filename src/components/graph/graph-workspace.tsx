@@ -16,6 +16,7 @@ import { PanelErrorBoundary } from "@/components/ui/panel-error-boundary";
 import { useRepoAnalysis } from "@/hooks/use-repo-analysis";
 import { useResizableWidth } from "@/hooks/use-resizable-width";
 import { useWorkspaceShortcuts } from "@/hooks/use-workspace-shortcuts";
+import { CoverageLine } from "@/components/layout/coverage-line";
 import { collectWorkspaceNotices } from "@/lib/workspace-notices";
 
 import { GraphEmptyPrompt } from "./graph-empty-prompt";
@@ -62,6 +63,7 @@ export function GraphWorkspace() {
   const [showAllEdges, setShowAllEdges] = useState(false);
   const [layoutRevision, setLayoutRevision] = useState(0);
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
+  const [summarizeBusy, setSummarizeBusy] = useState(false);
 
   const treeResize = useResizableWidth("repoviz-tree-width", 232, 180, 360);
 
@@ -128,14 +130,28 @@ export function GraphWorkspace() {
 
   const handleSelectPath = useCallback(
     (path: string) => {
-      if (analyzing && loadingMeta && !loadingMeta.readyPaths.has(path)) {
-        return;
-      }
       setSelectedPath(path);
       bumpLayout();
     },
-    [analyzing, bumpLayout, loadingMeta],
+    [bumpLayout],
   );
+
+  const liveCoverage = useMemo(() => {
+    const base = meta?.coverage;
+    if (!base) return null;
+    const summarized = Object.values(analysis.inspectors).filter((i) => i.summarized).length;
+    return { mapped: base.mapped, summarized };
+  }, [analysis.inspectors, meta?.coverage]);
+
+  const handleSummarizeFile = useCallback(async () => {
+    if (!selectedPath) return;
+    setSummarizeBusy(true);
+    try {
+      await analysis.summarizeFile(selectedPath);
+    } finally {
+      setSummarizeBusy(false);
+    }
+  }, [analysis, selectedPath]);
 
   const handleCloseInspector = useCallback(() => {
     setSelectedPath(null);
@@ -168,6 +184,8 @@ export function GraphWorkspace() {
         onAnalyze={runAnalysis}
         disabled={analyzing}
         notices={notices}
+        coverage={liveCoverage}
+        analyzing={analyzing}
         onCancel={analyzing ? analysis.cancel : undefined}
         onOpenTree={() => setMobileTreeOpen(true)}
       />
@@ -247,6 +265,7 @@ export function GraphWorkspace() {
                     layoutKey={layoutKey}
                     showAllEdges={showAllEdges}
                     onShowAllEdgesChange={setShowAllEdges}
+                    coverage={liveCoverage}
                   />
                 </PanelErrorBoundary>
               </>
@@ -268,19 +287,28 @@ export function GraphWorkspace() {
                 <InspectorPanel
                   path={selectedPath}
                   category={selectedInspector?.category}
-                  summary={
-                    selectedInspector?.summary ??
-                    (analyzing ? undefined : "No summary for this path.")
-                  }
+                  summary={selectedInspector?.summary}
                   bullets={selectedInspector?.bullets}
+                  metrics={selectedInspector?.metrics}
                   connects={
                     selectedInspector?.connects?.length
                       ? selectedInspector.connects
-                      : selectedRelations.outgoing
+                      : selectedRelations.outgoing.map((c) => ({
+                          label: c.label,
+                          detail: c.detail,
+                        }))
                   }
                   usedBy={selectedRelations.incoming}
                   codePreview={selectedInspector?.codePreview}
-                  loading={analyzing && !selectedInspector?.summary}
+                  summarized={selectedInspector?.summarized ?? true}
+                  notSummarizedReason={selectedInspector?.notSummarizedReason}
+                  onSummarize={
+                    hasGraph && selectedInspector?.summarized === false
+                      ? handleSummarizeFile
+                      : undefined
+                  }
+                  summarizeBusy={summarizeBusy}
+                  loading={analyzing && !selectedInspector}
                   onClose={handleCloseInspector}
                   className="pointer-events-auto max-md:rounded-t-2xl max-md:rounded-b-none max-md:m-0 md:m-0"
                 />
@@ -300,6 +328,8 @@ function WorkspaceHeader({
   onAnalyze,
   disabled,
   notices,
+  coverage,
+  analyzing,
   onCancel,
   onOpenTree,
 }: {
@@ -309,6 +339,8 @@ function WorkspaceHeader({
   onAnalyze: () => void;
   disabled?: boolean;
   notices: string[];
+  coverage?: { mapped: number; summarized: number } | null;
+  analyzing?: boolean;
   onCancel?: () => void;
   onOpenTree: () => void;
 }) {
@@ -341,6 +373,7 @@ function WorkspaceHeader({
             Cancel
           </button>
         )}
+        <CoverageLine coverage={coverage} loading={analyzing} className="hidden md:inline" />
         <span className="hidden sm:inline font-mono text-[11px] text-[var(--text-muted)]" title="Press / to focus repo">
           /
         </span>

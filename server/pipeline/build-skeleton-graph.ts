@@ -31,6 +31,7 @@ export function buildSkeletonFileGraph(files: RepoFileBlob[]): FileGraph {
       path: f.path,
       summary: "",
       metrics: `${f.lineCount} lines`,
+      summarized: false,
     })),
     edges,
   };

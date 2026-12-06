@@ -2,7 +2,9 @@ import type { RepoFileBlob } from "@server/github/ingest";
 import type { GeminiFileAnalysis } from "@server/summarizer/schemas";
 import type { BatchSummaryResult } from "@server/summarizer/types";
 
-import { buildMockFileAnalysis, type MockSummaryReason } from "./mock-summary";
+import type { NotSummarizedReason } from "@shared/coverage";
+
+import { buildUnsummarizedFileAnalysis } from "./unsummarized-analysis";
 
 /** Every batch file gets a result row (provider may return a shorter or skewed list). */
 export function alignBatchResultsToFiles(
@@ -34,20 +36,19 @@ export function fillMissingIndexedFiles(
   files: RepoFileBlob[],
   analyses: Map<string, GeminiFileAnalysis>,
   allPaths: string[],
-  reason: MockSummaryReason,
+  reason: NotSummarizedReason,
 ): GeminiFileAnalysis[] {
   const added: GeminiFileAnalysis[] = [];
   for (const file of files) {
     if (analyses.has(file.path)) continue;
-    const mock = buildMockFileAnalysis(
+    const placeholder = buildUnsummarizedFileAnalysis(
       file.path,
       file.content,
-      file.sha,
       allPaths,
       reason,
     );
-    analyses.set(file.path, mock);
-    added.push(mock);
+    analyses.set(file.path, placeholder);
+    added.push(placeholder);
   }
   return added;
 }

@@ -1,14 +1,24 @@
 "use client";
 
+import {
+  notSummarizedReasonLabel,
+  type NotSummarizedReason,
+} from "@shared/coverage";
+
 interface InspectorPanelProps {
   path: string | null;
   category?: string;
   summary?: string;
   bullets?: string[];
-  connects?: { label: string; detail: string }[];
+  connects?: { label: string; detail: string; external?: boolean }[];
   usedBy?: { label: string; detail: string }[];
+  metrics?: string;
   codePreview?: string;
   loading?: boolean;
+  summarized?: boolean;
+  notSummarizedReason?: NotSummarizedReason;
+  onSummarize?: () => void;
+  summarizeBusy?: boolean;
   onClose?: () => void;
   className?: string;
 }
@@ -20,8 +30,13 @@ export function InspectorPanel({
   bullets = [],
   connects = [],
   usedBy = [],
+  metrics,
   codePreview,
   loading,
+  summarized = true,
+  notSummarizedReason,
+  onSummarize,
+  summarizeBusy,
   onClose,
   className = "",
 }: InspectorPanelProps) {
@@ -47,12 +62,20 @@ export function InspectorPanel({
             <span className="repoviz-status-dot" aria-hidden />
             <h2 className="font-medium text-[16px] text-[var(--text-primary)]">{filename}</h2>
             {loading && <span className="repoviz-mono-chip text-[9px]">running</span>}
+            {!loading && !summarized && (
+              <span className="repoviz-mono-chip text-[9px] text-[var(--status-warn,#ffc14d)]">
+                not summarized
+              </span>
+            )}
             {category && (
               <span className="font-mono text-[9px] lowercase text-[var(--accent)] px-1.5">
                 {category.toLowerCase()}
               </span>
             )}
           </div>
+          {metrics && (
+            <p className="font-mono text-[10px] text-[var(--text-muted)] mt-1 lowercase">{metrics}</p>
+          )}
         </div>
         {onClose && (
           <button
@@ -71,10 +94,31 @@ export function InspectorPanel({
           <p className="font-mono text-[11px] lowercase text-[var(--text-muted)]">loading…</p>
         ) : (
           <>
+            {!summarized && (
+              <section className="rounded-xl border border-[rgba(255,193,77,0.25)] bg-[rgba(255,193,77,0.06)] px-3 py-2.5">
+                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                  {notSummarizedReason
+                    ? notSummarizedReasonLabel(notSummarizedReason)
+                    : "This file is in the graph but does not have an AI summary yet."}
+                </p>
+                {onSummarize && (
+                  <button
+                    type="button"
+                    disabled={summarizeBusy}
+                    onClick={onSummarize}
+                    className="mt-2 repoviz-lime-button text-[12px] disabled:opacity-50"
+                  >
+                    {summarizeBusy ? "summarizing…" : "summarize this file"}
+                  </button>
+                )}
+              </section>
+            )}
+            {summarized && summary && (
             <section>
               <h3 className="repoviz-section-label mb-2">plain english summary</h3>
               <p className="leading-relaxed text-[var(--text-secondary)]">{summary}</p>
             </section>
+            )}
 
             {bullets.length > 0 && (
               <section>
@@ -92,8 +136,10 @@ export function InspectorPanel({
                 <h3 className="repoviz-section-label mb-2">imports / calls</h3>
                 <ul className="space-y-2">
                   {connects.map((c) => (
-                    <li key={c.label}>
-                      <span className="font-mono text-[12px] text-[var(--text-primary)]">
+                    <li key={`${c.label}-${c.detail}`}>
+                      <span
+                        className={`font-mono text-[12px] ${c.external ? "text-[#5adcff]" : "text-[var(--text-primary)]"}`}
+                      >
                         {c.label}
                       </span>
                       <span className="font-mono text-[11px] text-[var(--text-muted)]">

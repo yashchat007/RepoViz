@@ -44,6 +44,7 @@ export interface AnalysisViewModel {
   run: (repoUrl?: string) => Promise<void>;
   cancel: () => void;
   reset: () => void;
+  summarizeFile: (path: string) => Promise<boolean>;
 }
 
 const EMPTY_GRAPH: FileGraph = { nodes: [], edges: [] };
@@ -85,12 +86,12 @@ function mergeFileReady(
 }
 
 function detectPartialNotice(inspector: FileInspectorData): string | null {
-  const s = inspector.summary.toLowerCase();
-  if (s.includes("free ai") || s.includes("daily limit")) {
-    return "Free AI limit reached for today; some files show placeholders";
+  if (inspector.summarized) return null;
+  if (inspector.notSummarizedReason === "ai_limit") {
+    return "Free AI limit reached for today; some files are not summarized";
   }
-  if (s.includes("time budget")) {
-    return "Analysis time budget reached; some files show placeholders";
+  if (inspector.notSummarizedReason === "time_budget") {
+    return "Analysis time budget reached; some files are not summarized";
   }
   return null;
 }
@@ -274,7 +275,9 @@ export function useRepoAnalysis(): AnalysisViewModel {
         };
 
         const applyFileReady = (event: AnalyzeFileReadyEvent) => {
-          readyPaths.add(event.path);
+          if (event.inspector.summarized) {
+            readyPaths.add(event.path);
+          }
           setFileGraph((g) => mergeFileReady(g, event));
           setInspectors((prev) => ({ ...prev, [event.path]: event.inspector }));
           const notice = detectPartialNotice(event.inspector);
@@ -282,7 +285,9 @@ export function useRepoAnalysis(): AnalysisViewModel {
           setPhase((prev) => {
             if (prev.status !== "loading") return prev;
             const nextReady = new Set(prev.meta.readyPaths);
-            nextReady.add(event.path);
+            if (event.inspector.summarized) {
+              nextReady.add(event.path);
+            }
             return {
               status: "loading",
               progress: prev.progress,
@@ -391,6 +396,37 @@ export function useRepoAnalysis(): AnalysisViewModel {
     [getToken, isSignedIn],
   );
 
+  const summarizeFile = useCallback(
+    async (path: string): Promise<boolean> => {
+      if (phase.status !== "success") return false;
+      const repoUrl = phase.data.meta.repoUrl;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (isSignedIn) {
+        const token = await getToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      }
+      const response = await fetch("/api/repos/summarize-file", {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify({ repoUrl, path }),
+      });
+      if (!response.ok) return false;
+      const data = (await response.json()) as {
+        summarized: boolean;
+        node: import("@shared/types").FileGraphNode;
+        inspector: FileInspectorData;
+      };
+      setInspectors((prev) => ({ ...prev, [path]: data.inspector }));
+      setFileGraph((g) => {
+        const nodes = g.nodes.map((n) => (n.id === path ? data.node : n));
+        return { ...g, nodes };
+      });
+      return data.summarized;
+    },
+    [getToken, isSignedIn, phase],
+  );
+
   return {
     phase,
     fileGraph,
@@ -401,5 +437,6 @@ export function useRepoAnalysis(): AnalysisViewModel {
     run,
     cancel,
     reset,
+    summarizeFile,
   };
 }

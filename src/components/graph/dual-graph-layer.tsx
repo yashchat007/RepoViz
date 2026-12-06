@@ -23,6 +23,8 @@ import {
   filterFileGraphForView,
 } from "@/lib/graph-layout/file-visibility";
 
+import { CoverageLine } from "@/components/layout/coverage-line";
+
 import { EdgeLegend } from "./edge-legend";
 import { DashedEdge } from "./edges/dashed-edge";
 import { FlowEdge } from "./edges/flow-edge";
@@ -42,6 +44,7 @@ interface DualGraphLayerProps {
   layoutKey: string;
   showAllEdges: boolean;
   onShowAllEdgesChange: (value: boolean) => void;
+  coverage?: { mapped: number; summarized: number } | null;
 }
 
 function DualGraphInner({
@@ -52,6 +55,7 @@ function DualGraphInner({
   layoutKey,
   showAllEdges,
   onShowAllEdgesChange,
+  coverage,
 }: DualGraphLayerProps) {
   const { fitView } = useReactFlow();
   const reducedMotion = usePrefersReducedMotion();
@@ -128,7 +132,8 @@ function DualGraphInner({
         data: {
           path: n.path,
           category: n.category,
-          metrics: n.metrics ?? n.summary.slice(0, 40),
+          metrics: n.metrics,
+          summarized: n.summarized,
           selected: selectedPath === n.path,
           dimmed: focusLocked && selectedPath !== n.path,
           ready: true,
@@ -313,6 +318,11 @@ function DualGraphInner({
     <div className="relative flex-1 min-h-0 repoviz-graph-surface">
       <GraphEdgeMarkers />
       <EdgeLegend />
+      {coverage && coverage.mapped > 0 && (
+        <p className="absolute right-4 top-3 z-10 pointer-events-none">
+          <CoverageLine coverage={coverage} />
+        </p>
+      )}
       <div className="absolute left-4 top-3 z-10 flex items-center gap-2 pointer-events-none">
         <p className="repoviz-section-label">file flow</p>
         <span className="font-mono text-[10px] lowercase text-[var(--text-muted)]">
