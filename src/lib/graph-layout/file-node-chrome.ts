@@ -8,8 +8,9 @@ export const FIT_VIEW_MAX_ZOOM = 0.78;
 
 export type FileNodeLod = "compact" | "full";
 
+/** @deprecated Use viewport LOD context with hysteresis (viewport-lod.ts). */
 export function lodForZoom(zoom: number): FileNodeLod {
-  return zoom >= READABLE_MIN_ZOOM - 0.04 ? "full" : "compact";
+  return zoom >= 0.58 ? "full" : "compact";
 }
 
 export function summarySnippet(summary: string, maxChars = 110): string {

@@ -36,6 +36,7 @@ import {
 
 import { CoverageLine } from "@/components/layout/coverage-line";
 
+import { CalmWheelZoom } from "./calm-wheel-zoom";
 import { EdgeLegend } from "./edge-legend";
 import { DashedEdge } from "./edges/dashed-edge";
 import { FlowEdge } from "./edges/flow-edge";
@@ -69,37 +70,39 @@ function InteractiveReactFlow({
   }, [setHoverPath]);
 
   return (
-    <ReactFlow
-      nodes={flowNodes}
-      edges={edges}
-      onNodesChange={onNodesChange}
-      nodeTypes={nodeTypes}
-      edgeTypes={edgeTypes}
-      fitView={false}
-      onNodeMouseEnter={(_, node) => {
-        if (node.type === "file") setHoverPath(node.id);
-      }}
-      onNodeMouseLeave={() => setHoverPath(null)}
-      onNodeClick={(_, node) => {
-        if (node.type === "file" && typeof node.data?.path === "string") {
-          onSelectFile(node.data.path);
-        }
-      }}
-      nodesConnectable={false}
-      elementsSelectable={false}
-      panOnDrag
-      panOnScroll
-      panOnScrollSpeed={0.9}
-      panOnScrollMode={PanOnScrollMode.Free}
-      zoomOnScroll
-      zoomOnPinch
-      zoomOnDoubleClick={false}
-      minZoom={READABLE_MIN_ZOOM}
-      maxZoom={1.6}
-      proOptions={{ hideAttribution: true }}
-      className="repoviz-flow flex-1 min-h-0 bg-transparent"
-      defaultEdgeOptions={{ type: "flow" }}
-    />
+      <ReactFlow
+        nodes={flowNodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        fitView={false}
+        onNodeMouseEnter={(_, node) => {
+          if (node.type === "file") setHoverPath(node.id);
+        }}
+        onNodeMouseLeave={() => setHoverPath(null)}
+        onNodeClick={(_, node) => {
+          if (node.type === "file" && typeof node.data?.path === "string") {
+            onSelectFile(node.data.path);
+          }
+        }}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        panOnDrag
+        panOnScroll
+        panOnScrollSpeed={0.45}
+        panOnScrollMode={PanOnScrollMode.Free}
+        zoomOnScroll={false}
+        zoomOnPinch={false}
+        zoomOnDoubleClick={false}
+        minZoom={0.38}
+        maxZoom={1.6}
+        proOptions={{ hideAttribution: true }}
+        className="repoviz-flow flex-1 min-h-0 bg-transparent"
+        defaultEdgeOptions={{ type: "flow" }}
+      >
+        <CalmWheelZoom />
+      </ReactFlow>
   );
 }
 
@@ -265,6 +268,8 @@ function DualGraphInner({
         ? filterIntraClusterEdges(routedEdges, nodeClusterKey)
         : routedEdges;
 
+    const clusterFor = (nodeId: string) => nodeClusterKey?.get(nodeId);
+
     const fileEdges = routedForPaint.map((e) => ({
       id: e.id,
       source: e.source,
@@ -278,6 +283,7 @@ function DualGraphInner({
         targetPath: e.target,
         curvatureIndex: e.curvatureIndex,
         parallelCount: e.parallelCount,
+        sourceClusterKey: clusterFor(e.source),
       },
     }));
 

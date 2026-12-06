@@ -1,15 +1,15 @@
 "use client";
 
-import { Handle, Position, type NodeProps, useViewport } from "@xyflow/react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { memo, useCallback, useMemo } from "react";
 
 import { useGraphInteraction } from "@/components/graph/graph-interaction-context";
+import { useStableViewportLod } from "@/components/graph/viewport-lod-context";
 import { handleOffsetPercent } from "@/lib/graph/assign-edge-handles";
 import { inferFileFlowRole } from "@/lib/graph-layout/file-role";
 import {
   FILE_NODE_HEIGHT,
   FILE_NODE_WIDTH,
-  lodForZoom,
   summarySnippet,
 } from "@/lib/graph-layout/file-node-chrome";
 
@@ -38,8 +38,7 @@ function roleLabel(path: string, category?: string): string {
 function FileNodeComponent({ id, data }: NodeProps) {
   const d = data as FileNodeData;
   const { isNeighborOfFocus } = useGraphInteraction();
-  const { zoom } = useViewport();
-  const lod = useMemo(() => lodForZoom(zoom), [zoom]);
+  const lod = useStableViewportLod();
 
   const filename = d.path.split("/").pop() ?? d.path;
   const selected = Boolean(d.selected);
@@ -66,7 +65,7 @@ function FileNodeComponent({ id, data }: NodeProps) {
       style={{
         opacity: dimmed ? 0.42 : ghost ? 0.58 : 1,
         width: FILE_NODE_WIDTH,
-        minHeight: compact ? 56 : FILE_NODE_HEIGHT,
+        height: FILE_NODE_HEIGHT,
       }}
       data-selected={selected ? "true" : undefined}
       data-lod={lod}
@@ -87,7 +86,7 @@ function FileNodeComponent({ id, data }: NodeProps) {
               : "border-[rgba(255,255,255,0.12)]",
           ready ? "cursor-pointer" : "cursor-default",
         ].join(" ")}
-        style={{ minHeight: compact ? 56 : FILE_NODE_HEIGHT }}
+        style={{ height: FILE_NODE_HEIGHT }}
       >
         {Array.from({ length: inCount }, (_, i) => (
           <Handle
@@ -126,16 +125,16 @@ function FileNodeComponent({ id, data }: NodeProps) {
           </span>
         </div>
 
-        {!compact && (
-          <p
-            className={[
-              "mt-2 text-[13px] leading-snug pointer-events-none line-clamp-2",
-              snippet ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)] italic",
-            ].join(" ")}
-          >
-            {snippet || "No summary snippet yet."}
-          </p>
-        )}
+        <p
+          className={[
+            "mt-2 text-[13px] leading-snug pointer-events-none line-clamp-2",
+            compact ? "opacity-0 h-0 mt-0 overflow-hidden" : "",
+            snippet ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)] italic",
+          ].join(" ")}
+          aria-hidden={compact}
+        >
+          {!compact ? snippet || "No summary snippet yet." : ""}
+        </p>
 
         {Array.from({ length: outCount }, (_, i) => (
           <Handle

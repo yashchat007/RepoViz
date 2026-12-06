@@ -32,6 +32,7 @@ export type FlowEdgeData = {
   thin?: boolean;
   bundled?: boolean;
   bundleCount?: number;
+  sourceClusterKey?: string;
 };
 
 function FlowEdgeComponent({
@@ -86,10 +87,10 @@ function FlowEdgeComponent({
     showAllEdges,
     visibleIds,
     focusLocked,
-    { bundled },
+    { bundled, sourceClusterKey: edgeData?.sourceClusterKey },
   );
 
-  if (paint.hidden) {
+  if (paint.hidden && paint.opacity === 0) {
     return (
       <BaseEdge
         id={id}
@@ -102,32 +103,19 @@ function FlowEdgeComponent({
 
   const baseOpacity = paint.opacity;
   const dimmed = paint.dimmed;
-  const opacity = dimmed ? baseOpacity * 0.14 : baseOpacity;
+  const opacity = dimmed ? baseOpacity * 0.55 : baseOpacity;
 
   const sentence =
     edgeData?.sourcePath && edgeData?.targetPath
       ? edgeSentence(edgeData.sourcePath, edgeData.targetPath, verb)
       : String(verb);
 
-  const thin = paint.thin && !paint.bright;
-  const showChip =
-    zoom >= 0.42 && paint.showLabel && opacity > 0.2 && !thin;
+  const showChip = zoom >= 0.42 && paint.showLabel && opacity > 0.2;
   const showHoverLine = hovered || paint.bright;
 
-  let stroke = visual.stroke;
-  let strokeWidth = thin ? 0.85 : dimmed ? 1.4 : 2.6;
-  if (bundled && !paint.bright) {
-    stroke = "rgba(160,170,150,0.85)";
-    strokeWidth = 2.2;
-  }
-  if (paint.direction === "outgoing" && !dimmed) {
-    stroke = "rgba(212,255,82,1)";
-    strokeWidth = 3.4;
-  }
-  if (paint.direction === "incoming" && !dimmed) {
-    stroke = "rgba(94,200,255,0.98)";
-    strokeWidth = 3.1;
-  }
+  const stroke = paint.stroke;
+  const strokeWidth = paint.strokeWidth;
+  const dash = paint.dashed ? (bundled ? "6 4" : "7 5") : undefined;
 
   const labelText = bundled
     ? `${edgeData?.bundleCount ?? 0} cross-cluster links`
@@ -138,7 +126,7 @@ function FlowEdgeComponent({
       <g
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        style={{ pointerEvents: thin && !bundled ? "none" : "stroke" }}
+        style={{ pointerEvents: paint.thin && !bundled ? "stroke" : "stroke" }}
       >
         {showHoverLine && (
           <path
@@ -154,17 +142,16 @@ function FlowEdgeComponent({
         <BaseEdge
           id={id}
           path={path}
-          interactionWidth={thin && !bundled ? 4 : 18}
+          interactionWidth={paint.thin ? 10 : 18}
           markerEnd={
-            thin && !bundled
-              ? undefined
-              : `url(#repoviz-arrow-${markerId(visual.kind)})`
+            paint.showArrow
+              ? `url(#repoviz-arrow-${markerId(visual.kind)})`
+              : undefined
           }
           style={{
             stroke,
-            strokeWidth: showHoverLine ? strokeWidth + 0.6 : strokeWidth,
-            strokeDasharray:
-              bundled || visual.dashed ? (bundled ? "6 4" : "7 5") : undefined,
+            strokeWidth: showHoverLine ? strokeWidth + 0.5 : strokeWidth,
+            strokeDasharray: dash,
             opacity,
           }}
         />
