@@ -81,11 +81,14 @@ function FlowEdgeComponent({
   const showHoverLine = hovered || Boolean(edgeData?.bright);
 
   let stroke = visual.stroke;
+  let strokeWidth = dimmed ? 1.6 : 2.8;
   if (edgeData?.direction === "outgoing" && !dimmed) {
-    stroke = visual.kind === "import" ? "rgba(212,255,82,1)" : visual.stroke;
+    stroke = "rgba(212,255,82,1)";
+    strokeWidth = 3.2;
   }
   if (edgeData?.direction === "incoming" && !dimmed) {
-    stroke = visual.kind === "import" ? "rgba(140,200,60,0.95)" : visual.stroke;
+    stroke = "rgba(94,200,255,0.98)";
+    strokeWidth = 3;
   }
 
   return (
@@ -99,7 +102,7 @@ function FlowEdgeComponent({
           d={path}
           fill="none"
           stroke={visual.glow}
-          strokeWidth={8}
+          strokeWidth={showHoverLine ? 12 : 9}
           strokeLinecap="round"
           opacity={opacity * (showHoverLine ? 0.5 : 0.25)}
           style={{ pointerEvents: "none", filter: "blur(4px)" }}
@@ -111,7 +114,7 @@ function FlowEdgeComponent({
           markerEnd={`url(#repoviz-arrow-${markerId(visual.kind)})`}
           style={{
             stroke,
-            strokeWidth: showHoverLine ? 2.6 : 2,
+            strokeWidth: showHoverLine ? strokeWidth + 0.6 : strokeWidth,
             strokeDasharray: visual.dashed ? "7 5" : undefined,
             opacity,
           }}

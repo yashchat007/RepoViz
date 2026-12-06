@@ -104,6 +104,18 @@ function DualGraphInner({
     [onSelectFile],
   );
 
+  const focusHighlightIds = useMemo(() => {
+    void hoverTick;
+    const focus = hoverRef.current ?? selectedPath;
+    if (!focus) return null;
+    const ids = new Set<string>([focus]);
+    for (const e of routedEdges) {
+      if (e.source === focus) ids.add(e.target);
+      if (e.target === focus) ids.add(e.source);
+    }
+    return ids;
+  }, [hoverTick, routedEdges, selectedPath]);
+
   const nodes: Node[] = useMemo(() => {
     if (!layout) return [];
 
@@ -135,7 +147,7 @@ function DualGraphInner({
           metrics: n.metrics,
           summarized: n.summarized,
           selected: selectedPath === n.path,
-          dimmed: focusLocked && selectedPath !== n.path,
+          dimmed: Boolean(focusHighlightIds && !focusHighlightIds.has(n.id)),
           ready: true,
           inHandleCount: handles.in,
           outHandleCount: handles.out,
@@ -159,11 +171,11 @@ function DualGraphInner({
     return [...clusterNodes, ...fileNodes, ...classNodes];
   }, [
     classGraph.nodes,
-    focusLocked,
     handleCounts,
     layout,
     onSelectStable,
     selectedPath,
+    focusHighlightIds,
     visibleNodes,
   ]);
 
@@ -295,17 +307,15 @@ function DualGraphInner({
     const ids = layout?.file.fitNodeIds ?? [];
     const t = setTimeout(() => {
       if (ids.length > 0) {
-        fitView({
+        void fitView({
           nodes: ids.map((id) => ({ id })),
-          padding: 0.22,
-          duration: reducedMotion ? 0 : 320,
-          minZoom: 0.28,
-          maxZoom: 0.88,
+          padding: 0.14,
+          duration: reducedMotion ? 0 : 280,
+          minZoom: 0.18,
+          maxZoom: 1,
         });
-      } else {
-        fitView({ padding: 0.14, duration: reducedMotion ? 0 : 320 });
       }
-    }, 140);
+    }, 80);
     return () => clearTimeout(t);
   }, [fitView, focusLocked, layout?.file.fitNodeIds, reducedMotion]);
 
@@ -315,7 +325,7 @@ function DualGraphInner({
   }, [computing, focusLocked, layout, layoutKey, refit, showTooling, visibleNodes.length]);
 
   return (
-    <div className="relative flex-1 min-h-0 repoviz-graph-surface">
+    <div className="relative flex-1 min-h-0 max-h-full overflow-hidden repoviz-graph-surface">
       <GraphEdgeMarkers />
       <EdgeLegend />
       {coverage && coverage.mapped > 0 && (
@@ -324,9 +334,9 @@ function DualGraphInner({
         </p>
       )}
       <div className="absolute left-4 top-3 z-10 flex items-center gap-2 pointer-events-none">
-        <p className="repoviz-section-label">file flow</p>
+        <p className="repoviz-section-label">import clusters</p>
         <span className="font-mono text-[10px] lowercase text-[var(--text-muted)]">
-          entry → ui → hooks → client → api → data
+          connected files grouped · hubs near center
         </span>
         {focusLocked && (
           <span className="repoviz-mono-chip text-[9px] pointer-events-auto">selection zoom · esc</span>
@@ -370,6 +380,7 @@ function DualGraphInner({
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        fitView={false}
         onNodeMouseEnter={(_, node) => {
           if (node.type === "file") bumpHover(node.id);
         }}

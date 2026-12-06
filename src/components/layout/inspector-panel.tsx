@@ -12,6 +12,7 @@ interface InspectorPanelProps {
   bullets?: string[];
   connects?: { label: string; detail: string; external?: boolean }[];
   usedBy?: { label: string; detail: string }[];
+  externalImports?: { label: string; detail: string }[];
   metrics?: string;
   codePreview?: string;
   loading?: boolean;
@@ -30,6 +31,7 @@ export function InspectorPanel({
   bullets = [],
   connects = [],
   usedBy = [],
+  externalImports = [],
   metrics,
   codePreview,
   loading,
@@ -142,6 +144,23 @@ export function InspectorPanel({
                       >
                         {c.label}
                       </span>
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        {" "}
+                        — {c.detail}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {externalImports.length > 0 && (
+              <section>
+                <h3 className="repoviz-section-label mb-2">external packages</h3>
+                <ul className="space-y-2">
+                  {externalImports.map((c) => (
+                    <li key={c.label}>
+                      <span className="font-mono text-[12px] text-[#5adcff]">{c.label}</span>
                       <span className="font-mono text-[11px] text-[var(--text-muted)]">
                         {" "}
                         — {c.detail}

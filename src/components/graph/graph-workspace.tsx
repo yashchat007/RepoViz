@@ -290,15 +290,13 @@ export function GraphWorkspace() {
                   summary={selectedInspector?.summary}
                   bullets={selectedInspector?.bullets}
                   metrics={selectedInspector?.metrics}
-                  connects={
-                    selectedInspector?.connects?.length
-                      ? selectedInspector.connects
-                      : selectedRelations.outgoing.map((c) => ({
-                          label: c.label,
-                          detail: c.detail,
-                        }))
-                  }
+                  connects={selectedRelations.outgoing}
                   usedBy={selectedRelations.incoming}
+                  externalImports={
+                    selectedInspector?.connects
+                      ?.filter((c) => c.external)
+                      .map((c) => ({ label: c.label, detail: c.detail })) ?? []
+                  }
                   codePreview={selectedInspector?.codePreview}
                   summarized={selectedInspector?.summarized ?? true}
                   notSummarizedReason={selectedInspector?.notSummarizedReason}

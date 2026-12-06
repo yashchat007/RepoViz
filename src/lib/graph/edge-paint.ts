@@ -30,8 +30,8 @@ export function paintFileEdge(
   if (!focusId) {
     if (showAllEdges) {
       return {
-        opacity: 0.72,
-        showLabel: true,
+        opacity: 0.78,
+        showLabel: false,
         bright: false,
         dimmed: false,
         direction: "neutral",
@@ -39,7 +39,7 @@ export function paintFileEdge(
       };
     }
     return {
-      opacity: 0.42,
+      opacity: 0.52,
       showLabel: false,
       bright: false,
       dimmed: false,
@@ -54,7 +54,7 @@ export function paintFileEdge(
 
   if (!incident) {
     return {
-      opacity: focusLocked ? 0.08 : 0.14,
+      opacity: focusLocked ? 0.06 : 0.12,
       showLabel: false,
       bright: false,
       dimmed: true,
@@ -64,7 +64,7 @@ export function paintFileEdge(
   }
 
   return {
-    opacity: 1,
+    opacity: outgoing ? 1 : 0.95,
     showLabel: true,
     bright: true,
     dimmed: false,
